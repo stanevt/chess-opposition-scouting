@@ -7,17 +7,22 @@ line-ups so far.
 
 There are two ways to use it:
 
-- **The app:** pick a team from suggestions, see its full timetable, press **Create PDF**.
+- **The app:** pick a team from suggestions, see its timetable and likely line-ups, create the PDF.
 - **The script:** writes a PDF for every Leeds team in one go, ready to share.
 
 ## The app
 
 The app opens in its own window. Start typing a team name, such as "Leeds D", and pick it from the
-suggestions. Your club's teams are listed first, and the list comes straight from the league's data. The
-team's full timetable appears, with results so far (a red, amber or green dot for a loss, draw or win) and the
-next match highlighted. Press **Create PDF** for the scouting report, which appears in the window with
-**Save PDF** and **Open PDF** buttons. Close the window to quit. It runs on your own computer and only talks
-to the league website.
+suggestions. Your club's teams are listed first, and the list comes straight from the league's data.
+
+- **Timetable:** the next match is shown at the top, then what's coming up and the results so far.
+- **Line Ups:** shows who the next opponent is likely to field on each board. Tap a board to see the
+  alternatives and their chances. Below that is every player they've used, and their line-ups so far. Switch
+  between your upcoming opponents at the top.
+- **Create PDF:** builds the full scouting report, which appears in the window with **Save PDF** and
+  **Open PDF** buttons.
+
+Close the window to quit. It runs on your own computer and only talks to the league website.
 
 **Download:** get the latest apps from the [Releases page](https://github.com/stanevt/chess-opposition-scouting/releases/latest).
 

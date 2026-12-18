@@ -78,26 +78,69 @@ def list_teams():
 
 
 def timetable(team, comp):
-    """All of a team's fixtures, oldest first, with results and W/D/L for played matches."""
+    """A team's season split into the next match, what comes after it, and results (latest first)."""
     today = dt.date.today()
     mine = sorted((f for f in fixtures(comp) if team in (f["home"], f["away"])),
                   key=lambda f: f["date"] or dt.date.max)
-    rows, next_marked = [], False
-    for f in mine:
+
+    def entry(f):
         is_home = f["home"] == team
-        outcome = None
+        d = f["date"]
+        out = {"opponent": (f["away"] if is_home else f["home"]) or "To be decided",
+               "venue": "Home" if is_home else "Away", "time": f["time"],
+               "iso": d.isoformat() if d else "", "weekday": d.strftime("%a") if d else "",
+               "day": str(d.day) if d else "?", "month": d.strftime("%b") if d else "",
+               "date": core.day_str(d) if d else "TBC",
+               "days_until": (d - today).days if d else None, "score": "", "outcome": None}
         if f["played"]:
+            left, _, right = f["result"].partition("-")
+            ours, theirs = (left, right) if is_home else (right, left)
+            out["score"] = f"{ours.strip()} \u2013 {theirs.strip()}"  # our score first
             a, b = core.score_of(f["result"])
             if a is not None:
-                ours, theirs = (a, b) if is_home else (b, a)
-                outcome = "W" if ours > theirs else "L" if ours < theirs else "D"
-        is_next = not f["played"] and bool(f["date"]) and f["date"] >= today and not next_marked
-        next_marked = next_marked or is_next
-        rows.append({"date": core.day_str(f["date"]) if f["date"] else "TBC", "time": f["time"],
-                     "home": f["home"] or "TBC", "away": f["away"] or "TBC", "home_is_team": is_home,
-                     "result": f["result"] if f["played"] else "", "outcome": outcome,
-                     "played": f["played"], "next": is_next})
-    return {"team": team, "competition": comp, "rows": rows}
+                mine_pts, their_pts = (a, b) if is_home else (b, a)
+                out["outcome"] = "W" if mine_pts > their_pts else "L" if mine_pts < their_pts else "D"
+        return out
+
+    played = [entry(f) for f in mine if f["played"]]
+    # dated in the past but with no result entered yet (postponed, or not filled in)
+    waiting = [dict(entry(f), score="no result yet") for f in mine
+               if not f["played"] and f["date"] and f["date"] < today]
+    coming = [entry(f) for f in mine if not f["played"] and (not f["date"] or f["date"] >= today)]
+    results = sorted(played + waiting, key=lambda r: r["iso"], reverse=True)
+    return {"team": team, "competition": comp,
+            "next": coming[0] if coming else None, "upcoming": coming[1:], "results": results}
+
+
+def lineups_view(team, comp):
+    """For each upcoming opponent: who is likely on each board, all players, and their line-ups so far."""
+    fx = fixtures(comp)
+    upcoming = core.upcoming_for(team, fx)
+    lineups, n_boards = cached(("lu", comp), lambda: core.load_lineups(ORG, comp, fx))
+    order = []
+    for f in upcoming:
+        opp = f["away"] if f["home"] == team else f["home"]
+        if opp and opp not in order:
+            order.append(opp)
+    out = []
+    for opp in order:
+        dates = [{"date": core.day_str(f["date"]), "day": str(f["date"].day), "month": f["date"].strftime("%b"),
+                  "venue": "Home" if f["home"] == team else "Away"}
+                 for f in upcoming if opp in (f["home"], f["away"]) and f["date"]]
+        history = lineups.get(opp, [])
+        rows = core.matrix(history, n_boards) if history else []
+        boards = []
+        for b in range(n_boards):
+            options = sorted(((p, vals[b]) for p, vals, _ in rows if vals[b] > 0), key=lambda x: -x[1])
+            boards.append({"board": b + 1, "options": [{"player": p, "pct": v, "placeholder": p in core.PLACEHOLDERS}
+                                                       for p, v in options[:6]]})
+        out.append({"opponent": opp, "dates": dates, "matches": len(history), "boards": boards,
+                    "players": [{"player": p, "boards": vals, "any": a, "placeholder": p in core.PLACEHOLDERS}
+                                for p, vals, a in rows],
+                    "history": [{"date": f"{d.day} {d.strftime('%b')}" if d != dt.date.min else "",
+                                 "players": [bd.get(i, "") for i in range(1, n_boards + 1)]}
+                                for d, bd in reversed(history)]})
+    return {"team": team, "n_boards": n_boards, "opponents": out}
 
 
 def make_pdf(team, comp):
@@ -171,21 +214,74 @@ PAGE = r"""<!doctype html>
   .status { margin:16px 0 0; font-size:14px; color:var(--muted); min-height:1.55em; }
   .status.ok::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--teal); }
   .status.err { color:var(--error); }
-  #timetable { display:none; margin-top:48px; }
-  .tt { border:1px solid var(--hairline); border-radius:12px; overflow:hidden; background:var(--canvas); }
-  .tt .scroll { overflow-x:auto; }
-  table { width:100%; border-collapse:collapse; font-size:14px; }
-  th { text-align:left; font:500 12px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); padding:12px 16px; border-bottom:1px solid var(--hairline); white-space:nowrap; }
-  td { padding:11px 16px; border-bottom:1px solid var(--hairline); white-space:nowrap; color:var(--body); }
-  tr:last-child td { border-bottom:0; }
-  tr.played td { color:var(--muted); }
-  tr.next td { background:var(--surface-card); color:var(--ink); }
-  td .us { font-weight:600; color:var(--ink); }
-  td .time { color:var(--muted); margin-left:8px; }
-  td .tag { display:inline-block; margin-left:8px; padding:1px 9px; border-radius:9999px; background:var(--coral); color:#fff; font:500 11px/1.6 var(--sans); letter-spacing:1px; text-transform:uppercase; }
-  td.res { text-align:right; font-variant-numeric:tabular-nums; }
-  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:var(--hairline); }
-  .dot.W { background:var(--success); } .dot.D { background:var(--amber); } .dot.L { background:var(--error); }
+  [hidden] { display:none !important; }
+  #timetable { display:none; margin-top:32px; }
+  .cap { font:500 12px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .hero { background:var(--dark); color:var(--on-dark); border-radius:12px; padding:24px 28px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .hero .cap { color:var(--on-dark-soft); }
+  .hero-opp { font:400 36px/1.15 var(--serif); letter-spacing:-0.5px; margin:8px 0 6px; color:var(--on-dark); }
+  .hero-meta { color:var(--on-dark-soft); font-size:15px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .tag { display:inline-block; padding:1px 10px; border-radius:9999px; background:var(--surface-card); color:var(--body); font:500 12px/1.6 var(--sans); }
+  .hero .tag { background:var(--dark-elevated); color:var(--on-dark); }
+  .group { margin-top:32px; }
+  .group .cap { margin:0 4px 12px; }
+  ul.rows { list-style:none; margin:0; padding:0; }
+  .up { display:flex; align-items:center; gap:16px; padding:12px 14px; border:1px solid var(--hairline); border-radius:12px; background:var(--canvas); margin-bottom:8px; }
+  .tile { width:48px; height:52px; border-radius:8px; background:var(--surface-card); display:flex; flex-direction:column; align-items:center; justify-content:center; flex:none; }
+  .tile b { font:400 21px/1 var(--serif); color:var(--ink); }
+  .tile span { font:500 10px/1 var(--sans); letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin-top:3px; }
+  .up .who { flex:1; min-width:0; }
+  .up .who .name { color:var(--ink); font-size:16px; }
+  .up .who .sub { color:var(--muted); font-size:13px; }
+  .res { display:flex; align-items:center; gap:14px; padding:10px 4px; border-bottom:1px solid var(--hairline); color:var(--muted); font-size:15px; }
+  .res .badge { width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:500 11px/1 var(--sans); flex:none; background:var(--hairline); color:var(--muted); }
+  .res .badge.W { background:#e3f1e6; color:#27613a; } .res .badge.L { background:#f8e1e1; color:#8f2f2f; } .res .badge.D { background:#f9ecd6; color:#7a5a1d; }
+  .res .date { width:56px; flex:none; }
+  .res .opp { flex:1; min-width:0; color:var(--body); }
+  .res .opp small { color:var(--muted); font-size:12px; }
+  .res .score { color:var(--ink); font-weight:500; font-variant-numeric:tabular-nums; }
+  .hero-actions { display:flex; gap:10px; flex-wrap:wrap; }
+  .gray { background:var(--surface-card); color:var(--ink); }
+  .hero .gray { background:var(--dark-elevated); color:var(--on-dark); }
+  .sub { color:var(--muted); font-size:14px; }
+  .chips { margin-top:16px; }
+  button.chip { height:auto; padding:6px 12px; margin:0 6px 6px 0; border-radius:9999px; background:var(--canvas); color:var(--body); border:1px solid var(--hairline); font:500 13px/1.4 var(--sans); white-space:nowrap; }
+  button.chip.on { background:var(--dark); color:var(--on-dark); border-color:var(--dark); }
+  #lineups { display:none; margin-top:32px; }
+  .lu-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-top:12px; }
+  .lu-head h2 { margin:0 0 4px; font-size:36px; line-height:1.1; letter-spacing:-0.5px; }
+  .boards { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin-top:12px; }
+  button.bc { display:block; height:auto; text-align:left; padding:12px; background:var(--canvas); border:1px solid var(--hairline); border-radius:12px; color:var(--ink); }
+  button.bc.sel { border:2px solid var(--coral); padding:11px; }
+  button.bc.unk { border-style:dashed; background:transparent; }
+  button.bc > span { display:block; }
+  button.bc .n { font:400 17px/1.2 var(--serif); margin:6px 0 10px; min-height:41px; }
+  button.bc.unk .n { color:var(--muted); font-style:italic; }
+  .bar { height:4px; border-radius:2px; background:var(--surface-card); overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--coral); }
+  button.bc.unk .bar i { background:#b4aea0; }
+  button.bc .pct { font-size:12px; color:var(--muted); margin-top:6px; }
+  .alts { background:var(--surface-card); border-radius:12px; padding:14px 18px; margin-top:12px; }
+  .alt { display:flex; align-items:center; gap:12px; padding:5px 0; color:var(--ink); font-size:15px; }
+  .alt .nm { width:150px; flex:none; }
+  .alt .nm.ph { color:var(--muted); font-style:italic; }
+  .alt .bar { flex:1; background:var(--canvas); }
+  .alt .pc { width:38px; text-align:right; color:var(--muted); font-size:13px; }
+  table.m { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+  table.m th { font:500 11px/1.4 var(--sans); letter-spacing:1px; text-transform:uppercase; color:var(--muted); text-align:right; padding:8px 8px; border-bottom:1px solid var(--hairline); white-space:nowrap; }
+  table.m th.selcol { color:var(--coral-active); }
+  table.m th:first-child, table.m td:first-child { text-align:left; }
+  table.m td { padding:8px; text-align:right; border-bottom:1px solid var(--surface-card); color:var(--ink); }
+  table.m td.z { color:#c9c4b8; } table.m td.a { font-weight:500; } table.m td.ph { font-style:italic; color:var(--muted); }
+  table.m td.pick { outline:2px solid var(--coral); outline-offset:-2px; }
+  .ln { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--surface-card); font-size:14px; color:var(--body); }
+  .ln b { width:52px; flex:none; font-weight:400; color:var(--muted); }
+  .ln span { flex:1; min-width:0; }
+  .back { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px 0 10px; border-radius:8px; background:var(--canvas); border:1px solid var(--hairline); color:var(--ink); font:500 14px/1 var(--sans); }
+  .back:active { background:var(--surface-card); }
+  .exp { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:40px; padding:0; margin-top:8px; border:0; border-radius:8px; background:var(--surface-card); color:var(--ink); font:500 14px/1 var(--sans); }
+  .exp:active { background:var(--surface-strong); }
+  .exp.foot { margin-top:0; border-radius:0 0 8px 8px; }
   #result { display:none; margin-top:48px; background:var(--dark); color:var(--on-dark); border-radius:12px; padding:24px; }
   #result .head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
   #result h2 { margin:0; color:var(--on-dark); }
@@ -222,20 +318,54 @@ PAGE = r"""<!doctype html>
                  spellcheck="false" placeholder="Start typing, for example Leeds D" disabled>
           <ul id="list" class="list" role="listbox" hidden></ul>
         </div>
-        <div><button id="go" class="primary" disabled>Create PDF</button></div>
       </div>
-      <p class="pill" id="next"></p>
       <p class="status" id="status">Loading teams from the league site…</p>
     </div>
 
     <section id="timetable">
-      <h2 id="tt-title">Timetable</h2>
-      <div class="tt"><div class="scroll">
-        <table>
-          <thead><tr><th>Date</th><th>Home</th><th>Away</th><th style="text-align:right">Result</th></tr></thead>
-          <tbody id="tt-body"></tbody>
-        </table>
-      </div></div>
+      <div class="hero" id="hero">
+        <div>
+          <div class="cap" id="hero-cap"></div>
+          <div class="hero-opp" id="hero-opp"></div>
+          <div class="hero-meta"><span id="hero-when"></span><span class="tag" id="hero-venue"></span></div>
+        </div>
+        <div class="hero-actions"><button id="lineups-btn" class="primary">Line Ups</button><button id="go" class="gray js-pdf">Create PDF</button></div>
+      </div>
+      <div class="group" id="coming">
+        <div class="cap" id="coming-cap"></div>
+        <ul class="rows" id="coming-list"></ul>
+        <button class="exp" id="coming-more" hidden></button>
+      </div>
+      <div class="group" id="results">
+        <div class="cap">Results</div>
+        <ul class="rows" id="results-list"></ul>
+        <button class="exp" id="results-more" hidden></button>
+      </div>
+    </section>
+
+    <section id="lineups">
+      <button class="back" id="lu-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Timetable</button>
+      <div class="lu-head">
+        <div><h2 id="lu-title"></h2><div class="sub" id="lu-sub"></div></div>
+        <button class="gray js-pdf" id="go2">Create PDF</button>
+      </div>
+      <div class="chips" id="lu-chips"></div>
+      <div id="lu-empty" class="sub" hidden>They haven't played a match yet, so there are no line-ups to show.</div>
+      <div id="lu-body">
+        <div class="cap" style="margin-top:14px">Most likely line-up &middot; tap a board</div>
+        <div class="boards" id="lu-boards"></div>
+        <div class="alts" id="lu-alts"></div>
+        <div class="group">
+          <div class="cap">All players</div>
+          <table class="m"><thead id="lu-thead"></thead><tbody id="lu-tbody"></tbody></table>
+          <button class="exp foot" id="lu-more-players" hidden></button>
+        </div>
+        <div class="group">
+          <div class="cap">Their line-ups so far</div>
+          <div id="lu-history"></div>
+          <button class="exp" id="lu-more-history" hidden></button>
+        </div>
+      </div>
     </section>
 
     <div id="result">
@@ -307,7 +437,7 @@ function closeList() { $("list").hidden = true; $("team").setAttribute("aria-exp
 $("team").addEventListener("focus", () => { if (all.length) openList(); });
 $("team").addEventListener("blur", closeList);
 $("team").addEventListener("input", () => {
-  if (chosen && $("team").value !== chosen.team) { chosen = null; $("go").disabled = true; $("next").textContent = ""; }
+  if (chosen && $("team").value !== chosen.team) { chosen = null; $("timetable").style.display = "none"; $("lineups").style.display = "none"; $("result").style.display = "none"; }
   active = 0; openList();
 });
 $("team").addEventListener("keydown", (e) => {
@@ -319,47 +449,178 @@ $("team").addEventListener("keydown", (e) => {
 
 async function choose(t) {
   chosen = t; $("team").value = t.team; closeList();
-  $("go").disabled = false;
-  $("next").textContent = t.next ? "Next match: " + t.next : "No fixtures left this season";
-  $("result").style.display = "none";
+  $("result").style.display = "none"; $("lineups").style.display = "none";
+  $("timetable").dataset.ready = ""; $("lineups").dataset.ready = ""; lu = null;
   await loadTimetable(t);
 }
 
 /* ---- timetable ---- */
+const SHOW_COMING = 3, SHOW_RESULTS = 4;
+const WORDS = { W: "Won", D: "Drawn", L: "Lost" };
+function when(n) { return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? "in " + n + " days" : ""; }
+
+function buildComing(x) {
+  const li = el("li", "up");
+  const tile = el("div", "tile"); tile.append(el("b", "", x.day), el("span", "", x.month));
+  const who = el("div", "who"); who.append(el("div", "name", x.opponent));
+  const sub = [x.weekday, x.time].filter(Boolean).join(", ") + (x.days_until != null ? " \u00b7 " + when(x.days_until) : "");
+  who.append(el("div", "sub", sub));
+  li.append(tile, who, el("span", "tag", x.venue));
+  return li;
+}
+function buildResult(x) {
+  const li = el("li", "res");
+  const badge = el("span", "badge " + (x.outcome || ""), x.outcome || "\u2013"); badge.title = WORDS[x.outcome] || "No result yet";
+  const opp = el("span", "opp", x.opponent + " "); opp.append(el("small", "", "(" + x.venue.toLowerCase() + ")"));
+  li.append(badge, el("span", "date", x.day + " " + x.month), opp, el("span", "score", x.score));
+  return li;
+}
+function chevron(up) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  [["width", "16"], ["height", "16"], ["viewBox", "0 0 24 24"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"],
+   ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["aria-hidden", "true"]].forEach(([k, v]) => svg.setAttribute(k, v));
+  path.setAttribute("d", up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"); svg.append(path);
+  return svg;
+}
+function wireMore(more, host, extra, noun) {
+  more.hidden = extra <= 0;
+  if (extra <= 0) return;
+  let open = false;
+  const label = "Show " + extra + " " + noun;
+  const paint = () => { more.replaceChildren(document.createTextNode(open ? "Show fewer" : label), chevron(open)); more.setAttribute("aria-expanded", String(open)); };
+  paint();
+  more.onclick = () => { open = !open; host.querySelectorAll("[data-extra]").forEach((x) => { x.hidden = !open; }); paint(); };
+}
+function fillList(listId, moreId, items, limit, build, noun) {
+  const list = $(listId);
+  list.replaceChildren();
+  items.forEach((x, i) => { const li = build(x); if (i >= limit) { li.hidden = true; li.dataset.extra = "1"; } list.append(li); });
+  wireMore($(moreId), list, items.length - limit, noun);
+}
+function renderTimetable(data) {
+  const n = data.next;
+  if (n) {
+    $("hero-cap").textContent = "Next match";
+    $("hero-opp").textContent = n.opponent;
+    $("hero-when").textContent = [n.date, n.time].filter(Boolean).join(", ");
+    $("hero-venue").textContent = n.venue; $("hero-venue").hidden = false; $("go").hidden = false; $("lineups-btn").hidden = false;
+  } else {
+    $("hero-cap").textContent = "Season finished"; $("hero-opp").textContent = data.team;
+    $("hero-when").textContent = "No matches left to play"; $("hero-venue").hidden = true; $("go").hidden = true; $("lineups-btn").hidden = true;
+  }
+  $("coming").hidden = !data.upcoming.length;
+  $("coming-cap").textContent = "Coming up";
+  fillList("coming-list", "coming-more", data.upcoming, SHOW_COMING, buildComing, "more matches");
+  $("results").hidden = !data.results.length;
+  fillList("results-list", "results-more", data.results, SHOW_RESULTS, buildResult, "earlier results");
+  $("timetable").style.display = "block"; $("timetable").dataset.ready = "1";
+}
 async function loadTimetable(t) {
-  status("Loading the timetable…");
+  status("Loading the timetable\u2026");
   try {
     const data = await (await get("/api/timetable", { team: t.team, competition: t.competition })).json();
     if (!chosen || chosen.team !== t.team) return;  // they picked something else meanwhile
-    $("tt-title").textContent = t.team + " timetable";
-    const body = $("tt-body"); body.replaceChildren();
-    data.rows.forEach((r) => {
-      const tr = el("tr", (r.played ? "played" : "") + (r.next ? " next" : ""));
-      const d = el("td", "", r.date);
-      if (r.time) d.append(el("span", "time", r.time));
-      if (r.next) d.append(el("span", "tag", "Next"));
-      const home = el("td"); home.append(el("span", r.home_is_team ? "us" : "", r.home));
-      const away = el("td"); away.append(el("span", r.home_is_team ? "" : "us", r.away));
-      const res = el("td", "res");
-      if (r.played) { res.append(el("span", "dot " + (r.outcome || "")), document.createTextNode(r.result)); }
-      tr.append(d, home, away, res); body.append(tr);
-    });
-    $("timetable").style.display = "block";
-    status(data.rows.length + " matches. Press Create PDF for the scouting report.", "ok");
+    renderTimetable(data);
+    status(data.next ? "Press Create PDF for the scouting report." : "That team has no matches left this season.", "ok");
   } catch (e) { status("Could not load the timetable: " + e.message, "err"); }
 }
+
+/* ---- line-ups ---- */
+const LU_PLAYERS = 6, LU_HISTORY = 3;
+const PLACEHOLDER = { "New Player": "Unknown new player", "Default": "Board left empty" };
+let lu = null, luIdx = 0, luBoard = 0;
+function who(p) { return PLACEHOLDER[p] || p; }
+function surname(p) { return PLACEHOLDER[p] ? p.toLowerCase() : p.replace(/^\S\s+/, ""); }
+function showView(name) {
+  $("timetable").style.display = name === "timetable" ? "block" : "none";
+  $("lineups").style.display = name === "lineups" ? "block" : "none";
+  window.scrollTo({ top: 0 });
+}
+function renderLineups() {
+  const o = lu.opponents[luIdx];
+  $("lu-title").textContent = o.opponent;
+  $("lu-sub").textContent = o.dates.map((d) => d.date + ", " + d.venue.toLowerCase()).join(" \u00b7 ") + (o.matches ? " \u00b7 based on their " + o.matches + " matches" : "");
+  const chips = $("lu-chips"); chips.replaceChildren();
+  lu.opponents.forEach((x, i) => {
+    const d = x.dates[0];
+    const b = el("button", "chip" + (i === luIdx ? " on" : ""), x.opponent + (d ? " \u00b7 " + d.day + " " + d.month : ""));
+    b.onclick = () => { luIdx = i; luBoard = 0; renderLineups(); };
+    chips.append(b);
+  });
+  $("lu-body").hidden = !o.matches; $("lu-empty").hidden = !!o.matches;
+  if (!o.matches) { $("lineups").dataset.ready = "1"; return; }
+
+  const boards = $("lu-boards"); boards.replaceChildren();
+  o.boards.forEach((b, i) => {
+    const top = b.options[0];
+    const card = el("button", "bc" + (i === luBoard ? " sel" : "") + (top && top.placeholder ? " unk" : ""));
+    const bar = el("span", "bar"), fillEl = el("i"); fillEl.style.width = (top ? top.pct : 0) + "%"; bar.append(fillEl);
+    card.append(el("span", "cap", "Board " + b.board), el("span", "n", top ? who(top.player) : "No data"), bar, el("span", "pct", top ? top.pct + "%" : ""));
+    card.onclick = () => { luBoard = i; renderLineups(); };
+    boards.append(card);
+  });
+  const sel = o.boards[luBoard], alts = $("lu-alts"); alts.replaceChildren();
+  alts.append(el("div", "cap", "If you play board " + sel.board));
+  sel.options.slice(0, 4).forEach((x) => {
+    const r = el("div", "alt"), bar = el("span", "bar"), f = el("i"); f.style.width = x.pct + "%"; bar.append(f);
+    r.append(el("span", "nm" + (x.placeholder ? " ph" : ""), who(x.player)), bar, el("span", "pc", x.pct + "%"));
+    alts.append(r);
+  });
+  if (!sel.options.length) alts.append(el("div", "sub", "Nobody has played this board yet."));
+
+  const head = $("lu-thead"); head.replaceChildren();
+  const hr = el("tr"); hr.append(el("th", "", "Player"));
+  for (let i = 1; i <= lu.n_boards; i++) hr.append(el("th", i - 1 === luBoard ? "selcol" : "", "Bd " + i));
+  hr.append(el("th", "", "Plays")); head.append(hr);
+  const body = $("lu-tbody"); body.replaceChildren();
+  const topPlayer = sel.options[0] && sel.options[0].player;
+  o.players.forEach((p, ri) => {
+    const tr = el("tr"); if (ri >= LU_PLAYERS) { tr.hidden = true; tr.dataset.extra = "1"; }
+    tr.append(el("td", p.placeholder ? "ph" : "", who(p.player)));
+    p.boards.forEach((v, i) => {
+      const td = el("td", v ? "" : "z", v + "%");
+      if (v) td.style.background = "rgba(204,120,92," + (Math.min(v, 100) * 0.0072).toFixed(2) + ")";
+      if (i === luBoard && p.player === topPlayer) td.classList.add("pick");
+      tr.append(td);
+    });
+    tr.append(el("td", "a", p.any + "%")); body.append(tr);
+  });
+  wireMore($("lu-more-players"), body, o.players.length - LU_PLAYERS, "more players");
+
+  const hist = $("lu-history"); hist.replaceChildren();
+  o.history.forEach((h, i) => {
+    const r = el("div", "ln"); if (i >= LU_HISTORY) { r.hidden = true; r.dataset.extra = "1"; }
+    const sp = el("span");
+    h.players.forEach((p, k) => { if (k) sp.append(", "); sp.append(el(PLACEHOLDER[p] ? "i" : "span", "", surname(p))); });
+    r.append(el("b", "", h.date), sp); hist.append(r);
+  });
+  wireMore($("lu-more-history"), hist, o.history.length - LU_HISTORY, "earlier line-ups");
+  $("lineups").dataset.ready = "1";
+}
+async function openLineups() {
+  const t = chosen; if (!t) return;
+  status("Loading line-ups\u2026");
+  try {
+    if (!lu || lu.team !== t.team) lu = await (await get("/api/lineups", { team: t.team, competition: t.competition })).json();
+    if (!chosen || chosen.team !== t.team) return;
+    luIdx = 0; luBoard = 0; renderLineups(); showView("lineups"); status("");
+  } catch (e) { status("Could not load the line-ups: " + e.message, "err"); }
+}
+$("lineups-btn").onclick = openLineups;
+$("lu-back").onclick = () => showView("timetable");
 
 /* ---- the PDF ---- */
 async function makePdf() {
   const t = chosen; if (!t) return;
-  $("go").disabled = true; status("Reading line-ups and building the PDF…");
+  document.querySelectorAll(".js-pdf").forEach((b) => { b.disabled = true; }); status("Reading line-ups and building the PDF…");
   try {
     await get("/api/pdf", { team: t.team, competition: t.competition });  // builds it, and reports any problem
     const link = "/api/pdf?" + new URLSearchParams({ team: t.team, competition: t.competition, t: T });
     $("pdf").src = link; $("open").href = link; $("dl").href = link + "&download=1";
     $("rtitle").textContent = t.team; $("result").style.display = "block"; status("Done.", "ok");
+    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) { status("Could not create the PDF: " + e.message, "err"); }
-  finally { $("go").disabled = !chosen; }
+  finally { document.querySelectorAll(".js-pdf").forEach((b) => { b.disabled = !chosen; }); }
 }
 $("save").onclick = async () => {
   if (!chosen) return;
@@ -373,7 +634,7 @@ $("openapp").onclick = async () => {
   try { await pywebview.api.open_pdf(chosen.team, chosen.competition); }
   catch (e) { status("Could not open the PDF: " + e, "err"); }
 };
-$("go").onclick = makePdf;
+document.querySelectorAll(".js-pdf").forEach((b) => { b.onclick = makePdf; });
 $("quit").onclick = async () => { try { await get("/api/quit", {}); } catch (e) {} document.body.innerHTML = "<main><h1>Stopped</h1><p>You can close this tab.</p></main>"; };
 
 /* used by the app's self-test */
@@ -441,6 +702,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps(list_teams()), "application/json")
             if url.path == "/api/timetable":
                 return self._send(200, json.dumps(timetable(q["team"], q["competition"])), "application/json")
+            if url.path == "/api/lineups":
+                return self._send(200, json.dumps(lineups_view(q["team"], q["competition"])), "application/json")
             if url.path == "/api/pdf":
                 pdf = get_pdf(q["team"], q["competition"])
                 name = core.safe(q["team"]).encode("ascii", "ignore").decode() or "scouting"
@@ -542,15 +805,23 @@ def run_window(webview, selftest=None):
             return win.destroy()
         n_teams = js("document.getElementById('team').disabled === false")
         picked = js("selectTeamByName('Leeds D')")
-        rows = wait_for("document.querySelectorAll('#tt-body tr').length", lambda v: bool(v))
+        ready = wait_for("document.getElementById('timetable').dataset.ready", lambda v: bool(v))
+        rows = js("document.querySelectorAll('#coming-list li, #results-list li').length") if ready else 0
+        hero = js("document.getElementById('hero-opp').textContent")
+        expanded = js("(() => { document.getElementById('coming-more').click(); return document.querySelectorAll('#coming-list li:not([hidden])').length })()")
+        js("document.getElementById('lineups-btn').click()")
+        lready = wait_for("document.getElementById('lineups').dataset.ready", lambda v: bool(v))
+        boards = js("document.querySelectorAll('#lu-boards .bc').length") if lready else 0
+        alts = js("(() => { document.querySelectorAll('#lu-boards .bc')[2].click(); return document.querySelectorAll('#lu-alts .alt').length })()") if lready else 0
+        js("document.getElementById('lu-back').click()")
         typed = js("(() => { const i = document.getElementById('team'); i.value = 'alw'; i.dispatchEvent(new Event('input')); return document.querySelectorAll('#list li[role=option]').length })()")
         js("selectTeamByName('Leeds D')")
         js("document.getElementById('go').click()")
         wait_for("document.getElementById('status').textContent", lambda v: v == "Done.")
         done, shown = status(), js("getComputedStyle(document.getElementById('result')).display")
         in_app = js("document.body.classList.contains('app')")
-        outcome.update(ok=bool(n_teams and picked and rows and typed and done == "Done." and shown == "block"),
-                       msg=f"teams_ready={n_teams!r} picked={picked!r} timetable_rows={rows!r} suggestions_for_alw={typed!r} "
+        outcome.update(ok=bool(n_teams and picked and rows and typed and boards and alts and expanded == 8 and done == "Done." and shown == "block"),
+                       msg=f"teams_ready={n_teams!r} picked={picked!r} timetable_rows={rows!r} next={hero!r} show_more_expands_to={expanded!r} lineup_boards={boards!r} board3_options={alts!r} suggestions_for_alw={typed!r} "
                            f"status={done!r} result={shown!r} app_mode={in_app!r}")
         win.destroy()
 
