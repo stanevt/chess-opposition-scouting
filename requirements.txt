@@ -1,3 +1,3 @@
 reportlab
 certifi
-pywebview
+pywebview; sys_platform != "linux"

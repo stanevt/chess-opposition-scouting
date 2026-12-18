@@ -263,7 +263,7 @@ PAGE = r"""<!doctype html>
   button.bc .pct { font-size:12px; color:var(--muted); margin-top:6px; }
   .alts { background:var(--surface-card); border-radius:12px; padding:14px 18px; margin-top:12px; }
   .alt { display:flex; align-items:center; gap:12px; padding:5px 0; color:var(--ink); font-size:15px; }
-  .alt .nm { width:150px; flex:none; }
+  .alt .nm { width:min(200px, 45%); flex:none; }
   .alt .nm.ph { color:var(--muted); font-style:italic; }
   .alt .bar { flex:1; background:var(--canvas); }
   .alt .pc { width:38px; text-align:right; color:var(--muted); font-size:13px; }
@@ -289,6 +289,7 @@ PAGE = r"""<!doctype html>
   .on-dark { display:inline-flex; align-items:center; height:40px; padding:0 20px; border-radius:8px; background:var(--dark-elevated);
     color:var(--on-dark); font:500 14px/1 var(--sans); text-decoration:none; }
   footer { max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
+  body.hosted #quit { display:none !important; }
   .app-only { display:none !important; }
   body.app .app-only { display:inline-flex !important; }
   body.app .web-only { display:none !important; }
@@ -382,6 +383,8 @@ PAGE = r"""<!doctype html>
   <footer>Created by Todor Stanev</footer>
 <script>
 const T = "__TOKEN__";
+const HOSTED = __HOSTED__;  // true when served from the web (Vercel) instead of from your own computer
+if (HOSTED) document.body.classList.add("hosted");
 const $ = (id) => document.getElementById(id);
 let all = [], shown = [], active = -1, chosen = null;
 
@@ -530,7 +533,7 @@ const LU_PLAYERS = 6, LU_HISTORY = 3;
 const PLACEHOLDER = { "New Player": "Unknown new player", "Default": "Board left empty" };
 let lu = null, luIdx = 0, luBoard = 0;
 function who(p) { return PLACEHOLDER[p] || p; }
-function surname(p) { return PLACEHOLDER[p] ? p.toLowerCase() : p.replace(/^\S\s+/, ""); }
+function surname(p) { return PLACEHOLDER[p] ? p.toLowerCase() : p; }
 function showView(name) {
   $("timetable").style.display = name === "timetable" ? "block" : "none";
   $("lineups").style.display = name === "lineups" ? "block" : "none";
@@ -648,9 +651,11 @@ async function start() {
     status(all.length + " teams found. Start typing a team name, or click the box to see them all.");
   } catch (e) { status("Could not load teams: " + e.message, "err"); }
 }
-setInterval(() => get("/api/ping", {}).catch(() => {}), 5000);
-addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?t=" + T));
-get("/api/ping", {}).catch(() => {});
+if (!HOSTED) {  // tell the local app we're still here, and when the tab closes
+  setInterval(() => get("/api/ping", {}).catch(() => {}), 5000);
+  addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?t=" + T));
+  get("/api/ping", {}).catch(() => {});
+}
 start();
 </script></body></html>
 """
@@ -683,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
-            page = PAGE.replace("__TOKEN__", TOKEN).replace("__FAVICON__", FAVICON).replace("__HOME__", HOME_CLUB)
+            page = PAGE.replace("__TOKEN__", TOKEN).replace("__FAVICON__", FAVICON).replace("__HOME__", HOME_CLUB).replace("__HOSTED__", "false")
             return self._send(200, page, "text/html; charset=utf-8")
         if q.get("t") != TOKEN:
             return self._send(403, "Forbidden")

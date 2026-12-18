@@ -114,11 +114,12 @@ def score_of(result):
     return points(parts[0]), points(parts[1])
 
 
-def short_name(full):
-    if full in PLACEHOLDERS or "," not in full:
-        return full.strip()
-    family, first = [p.strip() for p in full.split(",", 1)]
-    return f"{first[:1]} {family}" if first else family
+def full_name(raw):
+    """'Robertson, Stewart' -> 'Stewart Robertson'."""
+    if raw in PLACEHOLDERS or "," not in raw:
+        return raw.strip()
+    family, first = [p.strip() for p in raw.split(",", 1)]
+    return f"{first} {family}" if first else family
 
 
 def lineups_from_cards(cards, fixtures):
@@ -136,8 +137,8 @@ def lineups_from_cards(cards, fixtures):
             if not b:
                 continue
             board = int(b.group(1))
-            sides[home][board] = short_name(row["hname"])
-            sides[away][board] = short_name(row["aname"])
+            sides[home][board] = full_name(row["hname"])
+            sides[away][board] = full_name(row["aname"])
         for team, boards in sides.items():
             if boards:
                 out[team].append((date or dt.date.min, boards))
@@ -234,17 +235,18 @@ def build_pdf(path, team, upcoming, lineups, n_boards):
         story.append(Paragraph("CHANCE OF EACH PLAYER ON EACH BOARD", s["h3"]))
         head = ["Player"] + [f"Board {b}" for b in range(1, n_boards + 1)] + ["Plays at all"]
         data, extra = [head], []
+        name_style = ParagraphStyle("pl", fontName="Helvetica", fontSize=9.5, leading=11, textColor=INK)
+        ph_style = ParagraphStyle("pph", parent=name_style, fontName="Helvetica-Oblique", textColor=MUTED)
         for i, (player, vals, anyp) in enumerate(matrix(history, n_boards), start=1):
-            data.append([player] + [f"{v}%" for v in vals] + [f"{anyp}%"])
-            if player in PLACEHOLDERS:
-                extra += [("FONT", (0, i), (0, i), "Helvetica-Oblique", 9.5), ("TEXTCOLOR", (0, i), (0, i), MUTED)]
+            data.append([Paragraph(escape(player), ph_style if player in PLACEHOLDERS else name_style)]
+                        + [f"{v}%" for v in vals] + [f"{anyp}%"])
             for c, v in enumerate(vals, start=1):
                 if v:
                     extra.append(("BACKGROUND", (c, i), (c, i), shade(v)))
                 else:
                     extra.append(("TEXTCOLOR", (c, i), (c, i), colors.HexColor("#b4beb9")))
             extra.append(("FONT", (-1, i), (-1, i), "Helvetica-Bold", 9.5))
-        first = 40 * mm
+        first = 46 * mm
         rest = (width - first) / (n_boards + 1)
         story.append(table(data, [first] + [rest] * (n_boards + 1), [("ALIGN", (1, 0), (-1, -1), "RIGHT"), *extra]))
 
