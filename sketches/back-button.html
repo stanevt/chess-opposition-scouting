@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opposition scouting – back button options</title>
+<!-- A design sketch only: made-up players, nothing here is wired to the app.
+     Four places for the back button. Scroll inside each phone to see how it behaves. -->
+<style>
+  :root {
+    --canvas:#faf9f5; --surface-card:#efe9de; --surface-strong:#e8e0d2; --dark:#181715;
+    --ink:#141413; --body:#3d3d3a; --muted:#6c6a64; --hairline:#e6dfd8; --coral:#cc785c;
+    --serif:"Copernicus","Tiempos Headline",Georgia,"Times New Roman",serif;
+    --sans:"StyreneB",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#e9e5dc; color:var(--body); font:400 15px/1.5 var(--sans); }
+  header { max-width:1560px; margin:0 auto; padding:32px 32px 8px; }
+  header h1 { margin:0 0 6px; color:var(--ink); font:400 34px/1.1 var(--serif); }
+  header p { margin:0; color:var(--muted); }
+  .row { max-width:1560px; margin:0 auto; padding:24px 32px 48px; display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:28px; }
+  .opt h2 { margin:0 0 4px; color:var(--ink); font:400 22px/1.2 var(--serif); }
+  .opt h2 b { color:var(--coral); font-weight:400; margin-right:6px; }
+  .opt p { margin:0 0 14px; color:var(--muted); font-size:14px; min-height:63px; }
+
+  /* a phone */
+  .phone { position:relative; width:100%; max-width:360px; height:680px; border-radius:30px; background:var(--canvas); overflow:hidden;
+    box-shadow:0 0 0 8px #1d1c1a, 0 20px 40px rgba(0,0,0,.18); }
+  .scr { position:absolute; inset:0; overflow-y:auto; scrollbar-width:none; }
+  .scr::-webkit-scrollbar { display:none; }
+
+  .nav { position:sticky; top:0; z-index:5; height:52px; padding:0 16px; display:flex; align-items:center; justify-content:space-between;
+    background:var(--canvas); border-bottom:1px solid var(--hairline); color:var(--ink); }
+  .brand { display:flex; align-items:center; gap:8px; font:400 18px/1 var(--serif); }
+  .logo { width:26px; height:26px; border-radius:7px; background:var(--coral); }
+  .quit { width:32px; height:32px; border-radius:50%; border:1px solid var(--hairline); }
+
+  .back { display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 13px 0 9px; border-radius:8px; background:var(--canvas);
+    border:1px solid var(--hairline); color:var(--ink); font:500 13px/1 var(--sans); white-space:nowrap; cursor:pointer; }
+  .back svg { flex:none; }
+
+  .page { padding:18px 16px 40px; }
+  .page h3 { margin:6px 0 4px; color:var(--ink); font:400 32px/1.1 var(--serif); }
+  .meta { color:var(--muted); font-size:13px; }
+  .cap { font:500 11px/1.4 var(--sans); letter-spacing:1.4px; text-transform:uppercase; color:var(--muted); margin:20px 0 8px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat { background:var(--surface-card); border-radius:10px; padding:12px; }
+  .stat b { display:block; color:var(--ink); font:400 24px/1.1 var(--serif); margin-top:4px; font-weight:400; }
+  .g { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--hairline); border-radius:10px; margin-bottom:6px; }
+  .tile { width:40px; height:44px; border-radius:7px; background:var(--surface-card); display:grid; place-items:center; color:var(--ink); font:400 17px/1 var(--serif); flex:none; }
+  .g .who { flex:1; color:var(--ink); font-size:14px; } .g .who small { display:block; color:var(--muted); font-size:12px; }
+  .bd { width:26px; height:26px; border-radius:50%; background:#e3f1e6; color:#27613a; display:grid; place-items:center; font-size:12px; }
+
+  /* A: sticky bar under the navbar, page title fades in once the big title has scrolled away */
+  .subbar { position:sticky; top:52px; z-index:4; height:48px; padding:0 16px; display:flex; align-items:center; gap:12px;
+    background:rgba(250,249,245,.94); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-bottom:1px solid transparent; transition:border-color .2s; }
+  .subbar .t { color:var(--ink); font:400 17px/1 var(--serif); opacity:0; transform:translateY(4px); transition:opacity .2s, transform .2s; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .scrolled .subbar { border-bottom-color:var(--hairline); }
+  .scrolled .subbar .t { opacity:1; transform:none; }
+
+  /* B: floating button, bottom-left where a thumb reaches */
+  .float { position:sticky; bottom:18px; z-index:4; display:flex; padding:0 16px; pointer-events:none; margin-top:-52px; }
+  .float .back { pointer-events:auto; height:44px; padding:0 18px 0 14px; border-radius:9999px; background:var(--dark); color:#faf9f5; border:0;
+    box-shadow:0 6px 18px rgba(20,20,19,.25); font-size:14px; }
+
+  /* C: breadcrumb trail under the navbar: every step back is one tap */
+  .crumbs { position:sticky; top:52px; z-index:4; display:flex; align-items:center; gap:6px; height:42px; padding:0 16px; overflow-x:auto; white-space:nowrap;
+    background:var(--canvas); border-bottom:1px solid var(--hairline); font-size:13px; scrollbar-width:none; }
+  .crumbs a { color:var(--muted); text-decoration:none; } .crumbs a:hover { color:var(--ink); }
+  .crumbs .sep { color:#c9c4b8; } .crumbs .here { color:var(--ink); font-weight:500; }
+
+  /* D: back stays above the title, then slides back in whenever you scroll up */
+  .peek { position:sticky; top:52px; z-index:4; height:50px; padding:0 16px; display:flex; align-items:center; background:var(--canvas);
+    border-bottom:1px solid var(--hairline); transition:transform .22s ease; }
+  .peek.away { transform:translateY(-100%); }
+  .peek-wrap { position:relative; z-index:4; }
+</style></head>
+<body>
+<header>
+  <h1>Where should Back go?</h1>
+  <p>Four options, each on the same player page. Scroll inside each phone to see how the button behaves.</p>
+</header>
+<div class="row">
+  <div class="opt">
+    <h2><b>A</b>Sticky bar under the navbar</h2>
+    <p>Back gets its own thin bar that stays put. Once the big name scrolls away, it appears small next to Back, so you always know where you are.</p>
+    <div class="phone"><div class="scr" id="a">
+      <div class="nav"><span class="brand"><span class="logo"></span>Opposition scouting</span><span class="quit"></span></div>
+      <div class="subbar"><button class="back">ARROW Line Ups</button><span class="t">Daniel Hartley</span></div>
+      <div class="page" data-fill="nohead"></div>
+    </div></div>
+  </div>
+
+  <div class="opt">
+    <h2><b>B</b>Floating button</h2>
+    <p>A dark pill that floats at the bottom-left, where your thumb is on a phone. The navbar stays clean, and Back never scrolls away.</p>
+    <div class="phone"><div class="scr">
+      <div class="nav"><span class="brand"><span class="logo"></span>Opposition scouting</span><span class="quit"></span></div>
+      <div class="page" data-fill></div>
+      <div class="float"><button class="back">ARROW Line Ups</button></div>
+    </div></div>
+  </div>
+
+  <div class="opt">
+    <h2><b>C</b>Breadcrumb trail</h2>
+    <p>Shows the whole path: team, Line Ups, then each player you opened. Any step is one tap away, not just the last one.</p>
+    <div class="phone"><div class="scr">
+      <div class="nav"><span class="brand"><span class="logo"></span>Opposition scouting</span><span class="quit"></span></div>
+      <div class="crumbs"><a href="#">Leeds D</a><span class="sep">›</span><a href="#">Line Ups</a><span class="sep">›</span><a href="#">Stewart Robertson</a><span class="sep">›</span><span class="here">Daniel Hartley</span></div>
+      <div class="page" data-fill="nohead"></div>
+    </div></div>
+  </div>
+
+  <div class="opt">
+    <h2><b>D</b>Back where it was, returns when you scroll up</h2>
+    <p>Back sits above the title as before. It hides while you read down the page, and slides back in as soon as you scroll up a little.</p>
+    <div class="phone"><div class="scr" id="d">
+      <div class="nav"><span class="brand"><span class="logo"></span>Opposition scouting</span><span class="quit"></span></div>
+      <div class="peek"><button class="back">ARROW Line Ups</button></div>
+      <div class="page" data-fill="nohead"></div>
+    </div></div>
+  </div>
+</div>
+<script>
+const ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>';
+document.querySelectorAll(".back").forEach((b) => { b.innerHTML = b.innerHTML.replace("ARROW", ARROW); });
+
+// the same made-up player page in every phone
+const games = [["9","Priya Natarajan","Alwoodley D v Horsforth A"],["2","Tom Greaves","Farsley A v Alwoodley D"],["25","Helen Moss","Alwoodley C v Rose Forgrove D"],
+  ["18","Sam Whitaker","Alwoodley D v Boston Spa C"],["11","Ruth Ellison","Rose Forgrove E v Alwoodley D"],["4","Owen Pratt","Alwoodley D v Leeds D"],
+  ["28","Imran Qureshi","Harrogate B v Alwoodley C"],["21","Clare Booth","Alwoodley D v Farsley A"],["14","Neil Varley","Boston Spa D v Alwoodley D"]];
+document.querySelectorAll("[data-fill]").forEach((p) => {
+  const back = p.dataset.fill === "nohead" ? "" : "";
+  p.innerHTML = back +
+    '<h3>Daniel Hartley</h3><div class="meta">Alwoodley D · Alwoodley C · 9 games · rating 1580</div>' +
+    '<div class="cap">This season</div><div class="stats">' +
+    '<div class="stat">Score<b>6 / 9</b></div><div class="stat">Performance<b>1696</b></div>' +
+    '<div class="stat">Opponents<b>1563</b></div><div class="stat">Usual board<b>Board 1</b></div></div>' +
+    '<div class="cap">Games this season</div>' +
+    games.map(([d, n, m]) => '<div class="g"><span class="tile">' + d + '</span><span class="who">' + n + '<small>' + m + '</small></span><span class="bd">W</span></div>').join("");
+});
+
+// A: show the small title once the big one has scrolled under the bar
+const a = document.getElementById("a");
+a.addEventListener("scroll", () => a.classList.toggle("scrolled", a.scrollTop > 60), { passive: true });
+
+// D: hide Back while scrolling down, bring it back on any scroll up
+const d = document.getElementById("d"), peek = d.querySelector(".peek");
+let last = 0;
+d.addEventListener("scroll", () => {
+  const y = d.scrollTop;
+  peek.classList.toggle("away", y > last && y > 60);
+  last = y;
+}, { passive: true });
+</script>
+</body></html>

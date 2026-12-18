@@ -248,7 +248,7 @@ def player_record(games, name, team=None):
     ratings.sort()
     boards = defaultdict(lambda: [0, 0.0])  # board -> [games, points]
     for g in mine:
-        if g["board"]:
+        if g["board"] and g["team"]:  # in individual knockouts the "board" is a pairing number, not a team board
             boards[g["board"]][0] += 1
             boards[g["board"]][1] += g["score"] or 0
     teams = defaultdict(int)
