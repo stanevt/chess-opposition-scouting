@@ -384,6 +384,9 @@ PAGE = r"""<!doctype html>
   table.m td.z { color:#c9c4b8; } table.m td.a { font-weight:500; } table.m td.ph { font-style:italic; color:var(--muted); }
   table.m td.rt { color:var(--muted); }
   table.m td.pick { outline:2px solid var(--coral); outline-offset:-2px; }
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .tscroll table.m { min-width:max-content; }
+  .tscroll table.m th:first-child, .tscroll table.m td:first-child { position:sticky; left:0; background:var(--canvas); z-index:1; }
   .ln { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--surface-card); font-size:14px; color:var(--body); }
   .ln b { width:52px; flex:none; font-weight:400; color:var(--muted); }
   .ln span { flex:1; min-width:0; }
@@ -461,6 +464,8 @@ PAGE = r"""<!doctype html>
     .pl-g { grid-template-columns:48px 1fr 32px; } .pl-g .bdc { display:none; }
   }
   footer { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
+  footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+  footer a:hover { color:var(--ink); }
   body.hosted #quit { display:none !important; }
   .app-only { display:none !important; }
   body.app .app-only { display:inline-flex !important; }
@@ -548,7 +553,7 @@ PAGE = r"""<!doctype html>
         <div class="alts" id="lu-alts"></div>
         <div class="group">
           <div class="cap">All players</div>
-          <table class="m"><thead id="lu-thead"></thead><tbody id="lu-tbody"></tbody></table>
+          <div class="tscroll"><table class="m"><thead id="lu-thead"></thead><tbody id="lu-tbody"></tbody></table></div>
           <button class="exp foot" id="lu-more-players" hidden></button>
         </div>
         <div class="group">
@@ -598,7 +603,7 @@ PAGE = r"""<!doctype html>
       </div>
     </section>
   </main>
-  <footer><span>Created by Todor Stanev</span></footer>
+  <footer><span>Created by Todor Stanev</span><a href="https://github.com/stanevt/chess-opposition-scouting" target="_blank" rel="noopener">View on GitHub</a></footer>
 <script>
 const T = "__TOKEN__";
 const HOSTED = __HOSTED__;  // true when served from the web (Vercel) instead of from your own computer
