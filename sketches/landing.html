@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opposition scouting – landing sketch</title>
+<!-- A design sketch only: sample data, nothing here is wired to the app. -->
+<style>
+  :root {
+    --canvas:#faf9f5; --card:#efe9de; --strong:#e8e0d2; --dark:#181715;
+    --ink:#141413; --body:#3d3d3a; --muted:#6c6a64; --hairline:#e6dfd8;
+    --coral:#cc785c; --coral-d:#a9583e; --teal:#5db8a6;
+    --serif:"Copernicus","Tiempos Headline",Georgia,"Times New Roman",serif;
+    --sans:"StyreneB",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { background:var(--canvas); }
+  body { margin:0; min-height:100vh; color:var(--body); font:400 16px/1.55 var(--sans); position:relative; overflow-x:hidden; }
+
+  /* ---- atmosphere: a board that fades away from the top-right corner ---- */
+  .board { position:absolute; inset:0 0 auto auto; width:min(760px,70vw); height:520px; z-index:-1; pointer-events:none;
+    background:conic-gradient(rgba(232,224,210,.7) 25%, transparent 0 50%, rgba(232,224,210,.7) 0 75%, transparent 0) 0 0/88px 88px;
+    opacity:1; transform:skewY(-6deg) translateY(-40px);
+    -webkit-mask-image:radial-gradient(120% 100% at 100% 0, #000 0, transparent 62%); mask-image:radial-gradient(120% 100% at 100% 0, #000 0, transparent 62%); }
+  .glow { position:absolute; top:-180px; right:-120px; width:560px; height:560px; z-index:-1; pointer-events:none;
+    background:radial-gradient(closest-side, rgba(204,120,92,.20), transparent); }
+
+  /* ---- navbar ---- */
+  .nav { position:sticky; top:0; z-index:20; backdrop-filter:blur(14px) saturate(1.2); -webkit-backdrop-filter:blur(14px) saturate(1.2);
+    background:rgba(250,249,245,.72); }
+  .nav .in { max-width:1040px; height:68px; margin:0 auto; padding:0 28px; display:flex; align-items:center; gap:16px; }
+  .brand { display:flex; align-items:center; gap:12px; color:var(--ink); text-decoration:none; }
+  .brand svg { display:block; filter:drop-shadow(0 2px 4px rgba(169,88,62,.28)); }
+  .brand .word { font:400 21px/1 var(--serif); letter-spacing:-.2px; }
+  .brand .word i { color:var(--coral-d); }
+  .sp { flex:1; }
+  .season { display:inline-flex; align-items:center; gap:9px; height:34px; padding:0 14px 0 12px; border-radius:9999px;
+    background:rgba(255,255,255,.7); border:1px solid var(--hairline); font:500 13px/1 var(--sans); color:var(--body); }
+  .season b { font-weight:500; color:var(--ink); }
+  .season .dot { width:7px; height:7px; border-radius:50%; background:var(--teal); box-shadow:0 0 0 3px rgba(93,184,166,.22); }
+  .season .dim { color:var(--muted); }
+  .iconbtn { width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; padding:0;
+    background:transparent; border:1px solid var(--hairline); color:var(--body); cursor:pointer; transition:background .15s, color .15s; }
+  .iconbtn:hover { background:var(--card); color:var(--ink); }
+  .nav::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px;
+    background:linear-gradient(90deg, transparent, var(--hairline) 18%, var(--hairline) 82%, transparent); }
+
+  /* ---- hero ---- */
+  main { max-width:1040px; margin:0 auto; padding:84px 28px 72px; }
+  .eyebrow { display:inline-flex; align-items:center; gap:10px; font:500 12px/1 var(--sans); letter-spacing:1.8px; text-transform:uppercase; color:var(--coral-d); }
+  .eyebrow::before { content:""; width:28px; height:1px; background:var(--coral); }
+  h1 { font:400 clamp(44px,7.4vw,84px)/1.02 var(--serif); letter-spacing:-.035em; color:var(--ink); margin:20px 0 20px; max-width:12em; text-wrap:balance; }
+  h1 em { font-style:italic; color:var(--coral); letter-spacing:-.03em; }
+  .lede { max-width:34em; font-size:18px; line-height:1.6; color:var(--muted); margin:0 0 40px; }
+
+  /* ---- search ---- */
+  .search { position:relative; z-index:30; max-width:720px; }
+  .field { display:flex; align-items:center; gap:14px; height:68px; padding:0 14px 0 22px; border-radius:18px; background:#fff;
+    border:1px solid var(--hairline); box-shadow:0 1px 0 rgba(20,20,19,.03), 0 14px 34px -14px rgba(20,20,19,.20);
+    transition:box-shadow .2s, border-color .2s, transform .2s; }
+  .field:focus-within { border-color:var(--coral); transform:translateY(-1px);
+    box-shadow:0 0 0 4px rgba(204,120,92,.16), 0 22px 44px -16px rgba(20,20,19,.26); }
+  .field svg { flex:none; color:var(--muted); transition:color .2s; }
+  .field:focus-within svg { color:var(--coral-d); }
+  .field input { flex:1; min-width:0; height:100%; border:0; outline:0; background:transparent; font:400 20px/1 var(--serif); color:var(--ink); }
+  .field input::placeholder { color:#9a978f; }
+  kbd { flex:none; font:500 12px/1 var(--sans); color:var(--muted); background:var(--canvas); border:1px solid var(--hairline); border-bottom-width:2px;
+    border-radius:7px; padding:6px 9px; }
+  .field:focus-within kbd { display:none; }
+  .go { flex:none; display:none; align-items:center; gap:8px; height:44px; padding:0 18px; border:0; border-radius:12px; background:var(--coral); color:#fff;
+    font:500 14px/1 var(--sans); cursor:pointer; }
+  .field:focus-within .go { display:inline-flex; }
+  .go:hover { background:var(--coral-d); }
+
+  .drop { position:absolute; z-index:10; left:0; right:0; top:calc(100% + 10px); padding:8px; border-radius:18px; background:#fff; border:1px solid var(--hairline);
+    box-shadow:0 30px 60px -20px rgba(20,20,19,.30); max-height:380px; overflow:auto; transform-origin:top; animation:pop .16s ease-out; }
+  .drop[hidden] { display:none; }
+  @keyframes pop { from { opacity:0; transform:translateY(-4px) scale(.99); } }
+  .grp { padding:10px 12px 6px; font:500 11px/1.4 var(--sans); letter-spacing:1.6px; text-transform:uppercase; color:var(--muted); }
+  .opt { display:flex; align-items:center; gap:14px; padding:10px 12px; border-radius:12px; cursor:pointer; }
+  .opt[aria-selected="true"] { background:var(--canvas); }
+  .opt[aria-selected="true"] .ret { opacity:1; }
+  .sq { flex:none; width:38px; height:38px; border-radius:9px; display:grid; place-items:center; font:400 18px/1 var(--serif); color:var(--ink); background:var(--card); }
+  .sq.alt { background:var(--dark); color:#faf9f5; }
+  .opt .t { flex:1; min-width:0; }
+  .opt .n { color:var(--ink); font-size:16px; line-height:1.3; }
+  .opt .n mark { background:none; color:var(--coral-d); font-weight:600; }
+  .opt .x { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .opt .d { flex:none; font-size:12px; color:var(--muted); }
+  .ret { flex:none; opacity:0; color:var(--muted); font:500 12px/1 var(--sans); }
+  .none { padding:18px 12px; color:var(--muted); }
+
+  /* ---- your club ---- */
+  .club { margin-top:64px; }
+  .clubhead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:16px; }
+  .cap { font:500 12px/1.4 var(--sans); letter-spacing:1.6px; text-transform:uppercase; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .tcard { position:relative; display:flex; flex-direction:column; gap:18px; padding:18px 18px 16px; border-radius:16px; text-decoration:none; color:inherit;
+    background:rgba(255,255,255,.62); border:1px solid var(--hairline); transition:transform .18s, box-shadow .18s, border-color .18s, background .18s; }
+  .tcard:hover { transform:translateY(-3px); background:#fff; border-color:#d9d0c1; box-shadow:0 18px 34px -18px rgba(20,20,19,.28); }
+  .tcard:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  .top { display:flex; align-items:center; gap:12px; }
+  .top .nm { flex:1; font:400 22px/1.1 var(--serif); letter-spacing:-.2px; color:var(--ink); }
+  .arrow { color:var(--muted); transition:transform .18s, color .18s; }
+  .tcard:hover .arrow { transform:translateX(3px); color:var(--coral-d); }
+  .nextrow { display:flex; align-items:center; gap:10px; padding-top:14px; border-top:1px dashed var(--hairline); font-size:14px; color:var(--muted); }
+  .nextrow b { font-weight:500; color:var(--ink); }
+  .tag { margin-left:auto; flex:none; padding:1px 10px; border-radius:9999px; background:var(--card); color:var(--body); font:500 12px/1.6 var(--sans); }
+
+  footer { max-width:1040px; margin:0 auto; padding:0 28px 40px; font-size:13px; color:var(--muted); display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  footer span:last-child { color:#9a978f; }
+
+  /* ---- entrance ---- */
+  .rise { opacity:0; transform:translateY(14px); animation:rise .7s cubic-bezier(.2,.7,.2,1) forwards; animation-delay:calc(var(--i,0) * 90ms + 60ms); }
+  @keyframes rise { to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:reduce) { .rise, .drop { animation:none; opacity:1; transform:none; } * { transition:none !important; } }
+  @media (max-width:820px) { .grid { grid-template-columns:1fr 1fr; } .season .dim { display:none; } }
+  @media (max-width:560px) { main { padding-top:52px; } .grid { grid-template-columns:1fr; } .field { height:60px; } .field input { font-size:18px; } .season { display:none; } }
+</style></head>
+<body>
+<div class="glow"></div><div class="board"></div>
+
+<header class="nav"><div class="in">
+  <a class="brand" href="#" aria-label="Opposition scouting, home">
+    <svg width="32" height="32" viewBox="100 100 824 824" aria-hidden="true">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="#cc785c"/>
+      <g fill="#faf9f5" transform="translate(512 505) scale(1.2) translate(-512 -505)">
+        <path d="M352 250H422V300H477V250H547V300H602V250H672V360H352Z"/><polygon points="396,374 628,374 648,626 376,626"/>
+        <rect x="348" y="638" width="328" height="48" rx="12"/><rect x="316" y="698" width="392" height="62" rx="18"/>
+      </g>
+    </svg>
+    <span class="word">Opposition <i>scouting</i></span>
+  </a>
+  <span class="sp"></span>
+  <span class="season"><span class="dot"></span><b>2026/27</b><span class="dim">· Leeds Chess Association</span></span>
+  <button class="iconbtn" title="Quit" aria-label="Quit">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
+  </button>
+</div></header>
+
+<main>
+  <div class="eyebrow rise" style="--i:0">Leeds league &middot; every division</div>
+  <h1 class="rise" style="--i:1">Know who you&rsquo;re about to <em>face.</em></h1>
+  <p class="lede rise" style="--i:2">Pick any team for their timetable, the line-up they&rsquo;re most likely to field on each board, and a scouting report you can print.</p>
+
+  <div class="search rise" style="--i:3">
+    <div class="field">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" role="combobox" aria-expanded="false" aria-controls="drop" autocomplete="off" spellcheck="false" placeholder="Search a team, for example Leeds D">
+      <kbd>/</kbd>
+      <button class="go" tabindex="-1">Open <span aria-hidden="true">&rarr;</span></button>
+    </div>
+    <div class="drop" id="drop" role="listbox" hidden></div>
+  </div>
+
+  <section class="club rise" style="--i:4">
+    <div class="clubhead"><span class="cap">Your club</span><span class="cap" style="letter-spacing:.4px;text-transform:none">Next match for each team</span></div>
+    <div class="grid" id="grid"></div>
+  </section>
+</main>
+<footer class="rise" style="--i:5"><span>Created by Todor Stanev</span><span>Results and line-ups come straight from the league website</span></footer>
+
+<script>
+// Sample data for the sketch only.
+const TEAMS = [
+  ["Leeds A","Division 1","Wed 14 Jan","Farsley A","home"], ["Leeds B","Division 2","Wed 14 Jan","Alwoodley B","away"],
+  ["Leeds C","Division 3","Wed 21 Jan","Rose Forgrove C","home"], ["Leeds D","Division 4","Wed 10 Feb","Horsforth A","away"],
+  ["Leeds E","Division 4","Wed 17 Feb","Boston Spa D","home"], ["Leeds F","Division 4","Wed 24 Feb","Alwoodley D","away"],
+  ["Alwoodley C","Division 3"],["Alwoodley D","Division 4"],["Boston Spa C","Division 3"],["Boston Spa D","Division 4"],
+  ["Farsley A","Division 1"],["Horsforth A","Division 2"],["Rose Forgrove D","Division 4"],["Rose Forgrove E","Division 4"]
+].map(([n,c,d,o,v]) => ({ n, c, d, o, v, club: n.startsWith("Leeds") }));
+
+const $ = (id) => document.getElementById(id);
+const arrow = '<svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>';
+const letter = (n) => n.trim().slice(-1);
+const sq = (n, i) => `<span class="sq${i % 2 ? " alt" : ""}">${letter(n)}</span>`;
+
+$("grid").innerHTML = TEAMS.filter((t) => t.club).map((t, i) => `
+  <a class="tcard" href="#">
+    <div class="top">${sq(t.n, i)}<span class="nm">${t.n}</span>${arrow}</div>
+    <div class="nextrow"><span><b>${t.d}</b> v ${t.o}</span><span class="tag">${t.v === "home" ? "Home" : "Away"}</span></div>
+  </a>`).join("");
+
+let active = 0, shown = [];
+const q = $("q"), drop = $("drop");
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;" }[c]));
+function hl(name, words) {
+  let out = esc(name);
+  words.forEach((w) => { out = out.replace(new RegExp("(\\b" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig"), "<mark>$1</mark>"); });
+  return out;
+}
+function render() {
+  const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const has = (text, w) => text.toLowerCase().split(/\s+/).some((p) => p.startsWith(w)) || (w.length >= 3 && text.toLowerCase().includes(w));
+  shown = TEAMS.filter((t) => words.every((w) => has(t.n, w)));
+  if (!shown.length) { drop.innerHTML = '<div class="none">No team matches that.</div>'; return; }
+  active = Math.min(active, shown.length - 1);
+  let html = "", g = null;
+  shown.forEach((t, i) => {
+    const grp = t.club ? "Your club" : t.c;
+    if (grp !== g) { g = grp; html += `<div class="grp">${grp}</div>`; }
+    html += `<div class="opt" role="option" data-i="${i}" aria-selected="${i === active}">${sq(t.n, i)}
+      <div class="t"><div class="n">${hl(t.n, words)}</div><div class="x">${t.c}${t.d ? " &middot; next " + t.d + " v " + t.o : ""}</div></div>
+      <span class="ret">&crarr;</span></div>`;
+  });
+  drop.innerHTML = html;
+}
+function open() { render(); drop.hidden = false; q.setAttribute("aria-expanded", "true"); }
+function close() { drop.hidden = true; q.setAttribute("aria-expanded", "false"); }
+q.addEventListener("focus", open);
+q.addEventListener("blur", () => setTimeout(close, 120));
+q.addEventListener("input", () => { active = 0; open(); });
+q.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, shown.length - 1); render(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); render(); }
+  else if (e.key === "Escape") { q.blur(); }
+});
+drop.addEventListener("mousedown", (e) => { const o = e.target.closest(".opt"); if (o) { q.value = shown[+o.dataset.i].n; close(); } });
+addEventListener("keydown", (e) => { if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); } });
+</script>
+</body></html>

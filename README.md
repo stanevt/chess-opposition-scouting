@@ -154,7 +154,12 @@ choose Build apps, then Run workflow, and download the results when it finishes.
   The script makes about two requests per competition per run, and the app a few per team.
 - **Probabilities:** for each opponent, the share of their matches in which each player sat on each board.
   Recent matches count for more: each match counts 75% as much as the one after it (`DECAY` in
-  `lms_scout.py`). A column adds up to 100% across all names.
+  `lms_scout.py`). A column adds up to 100% across all names (rounded so the whole numbers still add up).
+  "Plays at all" is the share of matches a name appeared in, counted once per match.
+- **Most likely line-up:** the one line-up with the highest total chance, so no player is put on two boards.
+  "Default" and "New Player" can fill several.
+- **Ratings:** each player's rating from their latest match card (the first number shown there). A board's
+  expected rating is the average of the rated players who might sit there, weighted by their chances.
 - **"New Player"** is an unnamed player on a match card. **"Default"** is a board the team left unfilled.
 - **Limits:** it can't know who is available on the night, and clubs share players between their teams, so
   someone from a stronger side can drop in. Only about seven matches are in each sample, so read it as the

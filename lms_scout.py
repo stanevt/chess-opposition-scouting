@@ -122,6 +122,37 @@ def full_name(raw):
     return f"{first} {family}" if first else family
 
 
+def rating_of(text):
+    """'2050 (2070)' -> 2050, the first rating on the match card; None if there isn't one."""
+    m = re.match(r"\s*(\d+)", str(text or ""))
+    return int(m.group(1)) or None if m else None
+
+
+def ratings_from_cards(cards, fixtures):
+    """team -> {player: rating}, each player's rating on their most recent match card."""
+    when = {(f["home"], f["away"]): f["date"] for f in fixtures}
+    seen = defaultdict(dict)  # team -> player -> (date, rating)
+    for card in cards:
+        home, away = card["header"][2].strip(), card["header"][4].strip()
+        date = when.get((home, away)) or dt.date.min
+        for row in card["data"]:
+            if not isinstance(row, dict):
+                continue
+            for team, name, rating in ((home, row.get("hname"), row.get("hrating")),
+                                       (away, row.get("aname"), row.get("arating"))):
+                player, r = full_name(name or ""), rating_of(rating)
+                if player and r and player not in PLACEHOLDERS and date >= seen[team].get(player, (dt.date.min,))[0]:
+                    seen[team][player] = (date, r)
+    return {team: {p: r for p, (_, r) in players.items()} for team, players in seen.items()}
+
+
+def expected_rating(rows, ratings, board):
+    """The opponent's average rating on one board (0-based), weighting each rated player by their chance there."""
+    pairs = [(vals[board], ratings[p]) for p, vals, _ in rows if vals[board] and p in ratings]
+    weight = sum(w for w, _ in pairs)
+    return round(sum(w * r for w, r in pairs) / weight) if weight else None
+
+
 def lineups_from_cards(cards, fixtures):
     """team -> list of (date, [player per board]) oldest first."""
     when = {(f["home"], f["away"]): f["date"] for f in fixtures}
@@ -148,19 +179,94 @@ def lineups_from_cards(cards, fixtures):
 
 
 # --------------------------------------------------------------- the maths
+def round_column(values):
+    """Whole-number percentages that add up to the rounded total (largest remainder), so 3 x 33.3 is 34, 33, 33."""
+    floors = [int(v) for v in values]
+    short = round(sum(values)) - sum(floors)
+    by_remainder = sorted(range(len(values)), key=lambda i: floors[i] - values[i])  # largest remainder first
+    for i in by_remainder[:max(short, 0)]:
+        floors[i] += 1
+    return floors
+
+
 def matrix(lineups, n_boards):
+    """(player, [% on each board], % of matches they played in at all), most frequent first.
+
+    "At all" counts a match once even when the name fills several boards, as "Default" and "New Player" can.
+    """
     n = len(lineups)
     weights = [DECAY ** (n - 1 - i) for i in range(n)]
     total = sum(weights)
-    acc = {}
+    acc, anyp = {}, defaultdict(float)
     for w, (_, boards) in zip(weights, lineups):
+        share = w / total * 100
         for board, player in boards.items():
-            if board > n_boards:
-                continue
-            acc.setdefault(player, [0.0] * n_boards)[board - 1] += w / total * 100
-    rows = [(p, [round(v) for v in vals], round(sum(vals))) for p, vals in acc.items()]
+            if board <= n_boards:
+                acc.setdefault(player, [0.0] * n_boards)[board - 1] += share
+        for player in {p for b, p in boards.items() if b <= n_boards}:
+            anyp[player] += share
+    players = list(acc)
+    columns = [round_column([acc[p][b] for p in players]) for b in range(n_boards)]
+    rows = [(p, [columns[b][i] for b in range(n_boards)], round(anyp[p])) for i, p in enumerate(players)]
     rows.sort(key=lambda r: -r[2])
     return rows
+
+
+def best_lineup(rows, n_boards):
+    """The single most likely line-up: one name per board, each real player on at most one board.
+
+    Picks the assignment with the highest total chance (the most boards right, on average), so a player who is
+    the top name on two boards goes where they are likelier and the other board gets its next name.
+    "Default" and "New Player" may fill several boards. Returns, per board, (player, pct) or None.
+    """
+    # Columns: each real player once; each placeholder once per board, so it can fill several.
+    cols = [(p, vals) for p, vals, _ in rows if p not in PLACEHOLDERS]
+    cols += [(p, vals) for p, vals, _ in rows if p in PLACEHOLDERS for _ in range(n_boards)]
+    cols += [(None, [0] * n_boards)] * n_boards  # "nobody", for boards with no history
+    assigned = assign([[-vals[b] for _, vals in cols] for b in range(n_boards)])
+    out = []
+    for b, c in enumerate(assigned):
+        player, vals = cols[c]
+        out.append((player, vals[b]) if player is not None and vals[b] > 0 else None)
+    return out
+
+
+def assign(cost):
+    """Hungarian algorithm: for an n x m cost matrix (n <= m), the column for each row with the lowest total."""
+    n, m = len(cost), len(cost[0])
+    INF = float("inf")
+    u, v, p, way = [0.0] * (n + 1), [0.0] * (m + 1), [0] * (m + 1), [0] * (m + 1)
+    for i in range(1, n + 1):
+        p[0], j0 = i, 0
+        minv, used = [INF] * (m + 1), [False] * (m + 1)
+        while True:
+            used[j0] = True
+            i0, delta, j1 = p[j0], INF, 0
+            for j in range(1, m + 1):
+                if not used[j]:
+                    cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(m + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while j0:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+    result = [0] * n
+    for j in range(1, m + 1):
+        if p[j]:
+            result[p[j] - 1] = j - 1
+    return result
 
 
 # ------------------------------------------------------------------- the PDF
@@ -200,7 +306,8 @@ def table(data, widths, extra=(), font=9.5):
     return t
 
 
-def build_pdf(path, team, upcoming, lineups, n_boards):
+def build_pdf(path, team, upcoming, lineups, n_boards, ratings=None):
+    ratings = ratings or {}
     s = styles()
     doc = SimpleDocTemplate(path if hasattr(path, "write") else str(path), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=16 * mm, bottomMargin=16 * mm, title=team)
@@ -233,22 +340,30 @@ def build_pdf(path, team, upcoming, lineups, n_boards):
             story += [Spacer(1, 6 * mm), Paragraph("No line-ups yet: they haven't played a match this season.", s["when"])]
             continue
         story.append(Paragraph("CHANCE OF EACH PLAYER ON EACH BOARD", s["h3"]))
-        head = ["Player"] + [f"Board {b}" for b in range(1, n_boards + 1)] + ["Plays at all"]
+        head = ["Player", "Rating"] + [f"Board {b}" for b in range(1, n_boards + 1)] + ["Plays at all"]
         data, extra = [head], []
+        rated = ratings.get(opp, {})
+        rows = matrix(history, n_boards)
         name_style = ParagraphStyle("pl", fontName="Helvetica", fontSize=9.5, leading=11, textColor=INK)
         ph_style = ParagraphStyle("pph", parent=name_style, fontName="Helvetica-Oblique", textColor=MUTED)
-        for i, (player, vals, anyp) in enumerate(matrix(history, n_boards), start=1):
-            data.append([Paragraph(escape(player), ph_style if player in PLACEHOLDERS else name_style)]
-                        + [f"{v}%" for v in vals] + [f"{anyp}%"])
-            for c, v in enumerate(vals, start=1):
+        for i, (player, vals, anyp) in enumerate(rows, start=1):
+            data.append([Paragraph(escape(player), ph_style if player in PLACEHOLDERS else name_style),
+                         rated.get(player, "")] + [f"{v}%" for v in vals] + [f"{anyp}%"])
+            extra.append(("TEXTCOLOR", (1, i), (1, i), MUTED))
+            for c, v in enumerate(vals, start=2):
                 if v:
                     extra.append(("BACKGROUND", (c, i), (c, i), shade(v)))
                 else:
                     extra.append(("TEXTCOLOR", (c, i), (c, i), colors.HexColor("#b4beb9")))
             extra.append(("FONT", (-1, i), (-1, i), "Helvetica-Bold", 9.5))
-        first = 46 * mm
-        rest = (width - first) / (n_boards + 1)
-        story.append(table(data, [first] + [rest] * (n_boards + 1), [("ALIGN", (1, 0), (-1, -1), "RIGHT"), *extra]))
+        if rated:  # each board's average rating, weighted by each rated player's chance of sitting there
+            exp = [expected_rating(rows, rated, b) for b in range(n_boards)]
+            data.append(["Expected rating", ""] + [e or "-" for e in exp] + [""])
+            extra += [("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5),
+                      ("LINEABOVE", (0, -1), (-1, -1), 1.2, colors.HexColor("#9fb0a8"))]
+        first, rcol = 46 * mm, 15 * mm
+        rest = (width - first - rcol) / (n_boards + 1)
+        story.append(table(data, [first, rcol] + [rest] * (n_boards + 1), [("ALIGN", (1, 0), (-1, -1), "RIGHT"), *extra]))
 
         story.append(Paragraph("THEIR LINE-UPS SO FAR", s["h3"]))
         head = ["Match"] + [f"Board {b}" for b in range(1, n_boards + 1)]
@@ -286,7 +401,7 @@ def load_lineups(org, comp, fixtures):
     cards = api("match", {"org": org, "name": comp})
     lineups = lineups_from_cards(cards, fixtures)
     n_boards = max((max(b) for hist in lineups.values() for _, b in hist), default=5)
-    return lineups, n_boards
+    return lineups, n_boards, ratings_from_cards(cards, fixtures)
 
 
 def upcoming_for(team, fixtures, today=None):
@@ -334,7 +449,7 @@ def main():
         if not ours:
             continue
         time.sleep(1)
-        lineups, n_boards = load_lineups(args.org, comp, fixtures)
+        lineups, n_boards, ratings = load_lineups(args.org, comp, fixtures)
         for team in ours:
             upcoming = upcoming_for(team, fixtures, today)
             if not upcoming:
@@ -342,7 +457,7 @@ def main():
                 continue
             name = f"{safe(team)} ({safe(comp)}).pdf"
             path = out_dir / name
-            build_pdf(path, team, upcoming, lineups, n_boards)
+            build_pdf(path, team, upcoming, lineups, n_boards, ratings)
             shutil.copy(path, latest / name)
             made += 1
             nxt = upcoming[0]

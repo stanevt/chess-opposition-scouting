@@ -120,7 +120,7 @@ def lineups_view(team, comp):
     """For each upcoming opponent: who is likely on each board, all players, and their line-ups so far."""
     fx = fixtures(comp)
     upcoming = core.upcoming_for(team, fx)
-    lineups, n_boards = cached(("lu", comp), lambda: core.load_lineups(ORG, comp, fx))
+    lineups, n_boards, ratings = cached(("lu", comp), lambda: core.load_lineups(ORG, comp, fx))
     order = []
     for f in upcoming:
         opp = f["away"] if f["home"] == team else f["home"]
@@ -133,13 +133,22 @@ def lineups_view(team, comp):
                  for f in upcoming if opp in (f["home"], f["away"]) and f["date"]]
         history = lineups.get(opp, [])
         rows = core.matrix(history, n_boards) if history else []
+        rated = ratings.get(opp, {})
         boards = []
+        picks = core.best_lineup(rows, n_boards) if rows else [None] * n_boards
         for b in range(n_boards):
             options = sorted(((p, vals[b]) for p, vals, _ in rows if vals[b] > 0), key=lambda x: -x[1])
-            boards.append({"board": b + 1, "options": [{"player": p, "pct": v, "placeholder": p in core.PLACEHOLDERS}
-                                                       for p, v in options[:6]]})
+            pick = picks[b]
+            boards.append({"board": b + 1,
+                           # the name for this board in the single most likely line-up (no one on two boards)
+                           "pick": {"player": pick[0], "pct": pick[1], "placeholder": pick[0] in core.PLACEHOLDERS,
+                                    "rating": rated.get(pick[0])} if pick else None,
+                           "expected": core.expected_rating(rows, rated, b),
+                           "options": [{"player": p, "pct": v, "placeholder": p in core.PLACEHOLDERS,
+                                        "rating": rated.get(p)} for p, v in options[:6]]})
         out.append({"opponent": opp, "dates": dates, "matches": len(history), "boards": boards,
-                    "players": [{"player": p, "boards": vals, "any": a, "placeholder": p in core.PLACEHOLDERS}
+                    "players": [{"player": p, "boards": vals, "any": a, "placeholder": p in core.PLACEHOLDERS,
+                                 "rating": rated.get(p)}
                                 for p, vals, a in rows],
                     "history": [{"date": f"{d.day} {d.strftime('%b')}" if d != dt.date.min else "",
                                  "players": [bd.get(i, "") for i in range(1, n_boards + 1)]}
@@ -152,9 +161,9 @@ def make_pdf(team, comp):
     upcoming = core.upcoming_for(team, fx)
     if not upcoming:
         raise ValueError(f"{team} has no fixtures left this season.")
-    lineups, n_boards = cached(("lu", comp), lambda: core.load_lineups(ORG, comp, fx))
+    lineups, n_boards, ratings = cached(("lu", comp), lambda: core.load_lineups(ORG, comp, fx))
     buf = io.BytesIO()
-    core.build_pdf(buf, team, upcoming, lineups, n_boards)
+    core.build_pdf(buf, team, upcoming, lineups, n_boards, ratings)
     return buf.getvalue()
 
 
@@ -297,6 +306,8 @@ PAGE = r"""<!doctype html>
   .bar i { display:block; height:100%; background:var(--coral); }
   button.bc.unk .bar i { background:#b4aea0; }
   button.bc .pct { font-size:12px; color:var(--muted); margin-top:6px; }
+  button.bc .xr { font-size:12px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .rt { margin-left:6px; color:var(--muted); font:400 13px/1 var(--sans); font-variant-numeric:tabular-nums; }
   .alts { background:var(--surface-card); border-radius:12px; padding:14px 18px; margin-top:12px; }
   .alt { display:flex; align-items:center; gap:12px; padding:5px 0; color:var(--ink); font-size:15px; }
   .alt .nm { width:min(200px, 45%); flex:none; }
@@ -309,6 +320,7 @@ PAGE = r"""<!doctype html>
   table.m th:first-child, table.m td:first-child { text-align:left; }
   table.m td { padding:8px; text-align:right; border-bottom:1px solid var(--surface-card); color:var(--ink); }
   table.m td.z { color:#c9c4b8; } table.m td.a { font-weight:500; } table.m td.ph { font-style:italic; color:var(--muted); }
+  table.m td.rt { color:var(--muted); }
   table.m td.pick { outline:2px solid var(--coral); outline-offset:-2px; }
   .ln { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--surface-card); font-size:14px; color:var(--body); }
   .ln b { width:52px; flex:none; font-weight:400; color:var(--muted); }
@@ -680,10 +692,13 @@ function renderLineups() {
 
   const boards = $("lu-boards"); boards.replaceChildren();
   o.boards.forEach((b, i) => {
-    const top = b.options[0];
+    const top = b.pick;  // from the most likely line-up as a whole, so no one appears on two boards
     const card = el("button", "bc" + (i === luBoard ? " sel" : "") + (top && top.placeholder ? " unk" : ""));
     const bar = el("span", "bar"), fillEl = el("i"); fillEl.style.width = (top ? top.pct : 0) + "%"; bar.append(fillEl);
-    card.append(el("span", "cap", "Board " + b.board), el("span", "n", top ? who(top.player) : "No data"), bar, el("span", "pct", top ? top.pct + "%" : ""));
+    const name = el("span", "n", top ? who(top.player) : "No data");
+    if (top && top.rating) name.append(el("span", "rt", String(top.rating)));
+    card.append(el("span", "cap", "Board " + b.board), name, bar, el("span", "pct", top ? top.pct + "%" : ""),
+                el("span", "xr", b.expected ? "Expected rating " + b.expected : ""));
     card.onclick = () => { luBoard = i; renderLineups(); };
     boards.append(card);
   });
@@ -691,20 +706,22 @@ function renderLineups() {
   alts.append(el("div", "cap", "If you play board " + sel.board));
   sel.options.slice(0, 4).forEach((x) => {
     const r = el("div", "alt"), bar = el("span", "bar"), f = el("i"); f.style.width = x.pct + "%"; bar.append(f);
-    r.append(el("span", "nm" + (x.placeholder ? " ph" : ""), who(x.player)), bar, el("span", "pc", x.pct + "%"));
+    const nm = el("span", "nm" + (x.placeholder ? " ph" : ""), who(x.player));
+    if (x.rating) nm.append(el("span", "rt", String(x.rating)));
+    r.append(nm, bar, el("span", "pc", x.pct + "%"));
     alts.append(r);
   });
   if (!sel.options.length) alts.append(el("div", "sub", "Nobody has played this board yet."));
 
   const head = $("lu-thead"); head.replaceChildren();
-  const hr = el("tr"); hr.append(el("th", "", "Player"));
+  const hr = el("tr"); hr.append(el("th", "", "Player"), el("th", "", "Rating"));
   for (let i = 1; i <= lu.n_boards; i++) hr.append(el("th", i - 1 === luBoard ? "selcol" : "", "Bd " + i));
   hr.append(el("th", "", "Plays")); head.append(hr);
   const body = $("lu-tbody"); body.replaceChildren();
-  const topPlayer = sel.options[0] && sel.options[0].player;
+  const topPlayer = sel.pick && sel.pick.player;
   o.players.forEach((p, ri) => {
     const tr = el("tr"); if (ri >= LU_PLAYERS) { tr.hidden = true; tr.dataset.extra = "1"; }
-    tr.append(el("td", p.placeholder ? "ph" : "", who(p.player)));
+    tr.append(el("td", p.placeholder ? "ph" : "", who(p.player)), el("td", "rt", p.rating ? String(p.rating) : ""));
     p.boards.forEach((v, i) => {
       const td = el("td", v ? "" : "z", v + "%");
       if (v) td.style.background = "rgba(204,120,92," + (Math.min(v, 100) * 0.0072).toFixed(2) + ")";
