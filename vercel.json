@@ -1,10 +1,6 @@
 {
   "outputDirectory": "public",
-  "regions": ["lhr1"],
-  "functions": {
-    "api/*.py": {
-      "maxDuration": 30,
-      "includeFiles": "{scout_app.py,lms_scout.py,webapi.py}"
-    }
-  }
+  "regions": [
+    "lhr1"
+  ]
 }
