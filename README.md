@@ -173,5 +173,5 @@ choose Build apps, then Run workflow, and download the results when it finishes.
 | `scout_app.py` | The app: a small window that uses `lms_scout.py`. |
 | `requirements.txt` | What to install to run it. |
 | `requirements-build.txt` | Extra, only for building the apps. |
-| `assets/` | The app icon. |
+| `assets/` | The app icon, and `make_og.py`, which makes the link-preview picture (`public/og.png`). |
 | `.github/workflows/build.yml` | Builds the Windows `.exe` and the Mac app on GitHub. |
