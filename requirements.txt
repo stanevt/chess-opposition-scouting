@@ -1,1 +1,3 @@
 reportlab
+certifi
+pywebview

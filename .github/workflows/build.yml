@@ -41,6 +41,22 @@ jobs:
           pyinstaller --noconfirm --clean --windowed --name "Chess Scouting" --icon assets/icon.icns --osx-bundle-identifier org.chessteam.scouting app.py
           ditto -c -k --keepParent "dist/Chess Scouting.app" "dist/Chess-Scouting-Mac.zip"
 
+      - name: Self-test Windows app (opens its window, loads teams, makes a PDF)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Start-Process -FilePath "$PWD\dist\Chess-Scouting-Windows.exe" -ArgumentList "--selftest","$PWD\selftest.txt" -Wait
+          Get-Content selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern '^OK' -Quiet)) { exit 1 }
+      - name: Self-test Mac app (opens its window, loads teams, makes a PDF)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          "dist/Chess Scouting.app/Contents/MacOS/Chess Scouting" --selftest selftest.txt
+          cat selftest.txt
+          grep -q '^OK' selftest.txt
+
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:

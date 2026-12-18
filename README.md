@@ -7,14 +7,17 @@ line-ups so far.
 
 There are two ways to use it:
 
-- **The app:** pick a club and a team in a small page, press **Create PDF**.
+- **The app:** pick a team from suggestions, see its full timetable, press **Create PDF**.
 - **The script:** writes a PDF for every Leeds team in one go, ready to share.
 
 ## The app
 
-Choose the club (default "Leeds") and a team, then press **Create PDF**. The PDF appears on the page
-with Download and Open in new tab buttons. Close the browser tab, or press Quit, to stop the app. It runs
-on your own computer and only talks to the league website.
+The app opens in its own window. Start typing a team name, such as "Leeds D", and pick it from the
+suggestions. Your club's teams are listed first, and the list comes straight from the league's data. The
+team's full timetable appears, with results so far (a red, amber or green dot for a loss, draw or win) and the
+next match highlighted. Press **Create PDF** for the scouting report, which appears in the window with
+**Save PDF** and **Open PDF** buttons. Close the window to quit. It runs on your own computer and only talks
+to the league website.
 
 **Download:** get the latest apps from the [Releases page](https://github.com/stanevt/chess-opposition-scouting/releases/latest).
 
@@ -22,7 +25,8 @@ on your own computer and only talks to the league website.
 right-click it and choose Open.
 
 **Windows:** run `Chess-Scouting-Windows.exe`. Windows may show "Windows protected your PC": choose More info,
-then Run anyway.
+then Run anyway. The window needs Microsoft's WebView2 Runtime, which comes with Windows 11 and recent Windows 10.
+If a window can't open, the app opens the same page in your web browser instead.
 
 **From source** (any computer with Python 3):
 
@@ -31,6 +35,8 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # on Windows: .venv\Scripts\pip
 .venv/bin/python app.py
 ```
+
+Add `--browser` to open it in your web browser instead of a window.
 
 ## The script
 
@@ -154,7 +160,7 @@ choose Build apps, then Run workflow, and download the results when it finishes.
 | File | What it is |
 |---|---|
 | `lms_scout.py` | Reads the league data, works out the probabilities, builds the PDFs. Also the command-line script. |
-| `app.py` | The app: a small local web page that uses `lms_scout.py`. |
+| `app.py` | The app: a small window that uses `lms_scout.py`. |
 | `requirements.txt` | What to install to run it. |
 | `requirements-build.txt` | Extra, only for building the apps. |
 | `assets/` | The app icon. |

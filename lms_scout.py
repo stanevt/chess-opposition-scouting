@@ -22,6 +22,7 @@ import datetime as dt
 import json
 import re
 import shutil
+import ssl
 import sys
 import time
 import urllib.request
@@ -29,6 +30,7 @@ from xml.sax.saxutils import escape
 from collections import defaultdict
 from pathlib import Path
 
+import certifi
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -49,6 +51,11 @@ RULE = colors.HexColor("#dfe5e2")
 
 
 # ---------------------------------------------------------------- LMS access
+# Use certifi's list of trusted certificates rather than whatever the computer happens to have:
+# a packaged app can't always find the system's list, which fails with CERTIFICATE_VERIFY_FAILED.
+SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+
+
 def api(endpoint, payload, retries=3):
     body = json.dumps(payload).encode()
     last = None
@@ -58,7 +65,7 @@ def api(endpoint, payload, retries=3):
             headers={"Content-Type": "application/json", "Accept": "application/json",
                      "User-Agent": USER_AGENT})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=60, context=SSL_CONTEXT) as r:
                 text = r.read().decode("utf-8")
             if text.startswith("ERROR:"):
                 raise RuntimeError(text)
@@ -89,8 +96,22 @@ def fixtures_of(event_blocks):
                 continue
             played = bool(re.search(r"\d", r[1])) and r[1].replace(" ", "") not in ("0-0", "")
             rows.append({"home": r[0].strip(), "away": r[2].strip(),
-                         "date": parse_date(r[3]), "played": played})
+                         "date": parse_date(r[3]), "time": r[4].strip() if len(r) > 4 else "",
+                         "result": r[1].strip(), "played": played})
     return rows
+
+
+def score_of(result):
+    """'2½ - 1½' -> (2.5, 1.5); None, None if it can't be read."""
+    def points(text):
+        m = re.fullmatch(r"\s*(\d*)(½?)\s*", text)
+        if not m or not (m.group(1) or m.group(2)):
+            return None
+        return float(m.group(1) or 0) + (0.5 if m.group(2) else 0)
+    parts = result.split("-")
+    if len(parts) != 2:
+        return None, None
+    return points(parts[0]), points(parts[1])
 
 
 def short_name(full):
