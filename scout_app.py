@@ -467,6 +467,10 @@ PAGE = r"""<!doctype html>
      field cover the bottom of the screen, so the sheet is sized to the part you can actually see (--vvh, --vvt,
      set from visualViewport in fitSheet) and the results scroll inside it. */
   .cancel { display:none; }
+  /* nothing else may show while the sheet is open: iOS can scroll the page under a fixed sheet while the keyboard
+     slides up, and the team squares would show through at the edges */
+  body.sheeting .nav, body.sheeting .subbar, body.sheeting #home, body.sheeting .landing h1, body.sheeting .landing .board,
+  body.sheeting .landing .status, body.sheeting footer { visibility:hidden; }
   html.sheeting, body.sheeting { overflow:hidden; }
   body.sheeting .combo { position:fixed; z-index:50; left:0; right:0; width:auto; top:var(--vvt, 0px); height:var(--vvh, 100dvh);
     display:flex; flex-direction:column; background:var(--canvas); }
@@ -1138,7 +1142,7 @@ async function start() {
     const data = await (await get("/api/teams", {})).json();
     all = data.teams;
     $("team").disabled = false;
-    $("team").placeholder = "Search any team, for example Leeds D"; renderHome();
+    $("team").placeholder = "Search any team"; renderHome();
   } catch (e) { $("team").placeholder = "Couldn't load teams"; status("Could not load teams: " + e.message, "err"); }
 }
 if (!HOSTED) {  // tell the local app we're still here, and when the tab closes
