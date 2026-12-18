@@ -152,19 +152,6 @@ def ratings_from_cards(cards, fixtures):
     return {team: {p: r for p, (_, r) in players.items()} for team, players in seen.items()}
 
 
-def expected_rating(rows, ratings, board):
-    """The opponent's average rating on one board (0-based), weighting each rated player by their chance there.
-
-    None when under half of the chance there is on rated players (say it is mostly "New Player"), as an
-    average of the few rated ones would mislead. "Default" (an unfilled board) has no player, so is left out."""
-    pairs = [(vals[board], ratings[p]) for p, vals, _ in rows if vals[board] and p in ratings]
-    weight = sum(w for w, _ in pairs)
-    seated = sum(vals[board] for p, vals, _ in rows if p != "Default")
-    if not weight or weight * 2 < seated:
-        return None
-    return round(sum(w * r for w, r in pairs) / weight)
-
-
 def lineups_from_cards(cards, fixtures):
     """team -> list of (date, [player per board]) oldest first."""
     when = {(f["home"], f["away"]): f["date"] for f in fixtures}
@@ -368,11 +355,6 @@ def build_pdf(path, team, upcoming, lineups, n_boards, ratings=None):
                 else:
                     extra.append(("TEXTCOLOR", (c, i), (c, i), colors.HexColor("#b4beb9")))
             extra.append(("FONT", (-1, i), (-1, i), "Helvetica-Bold", 9.5))
-        if rated:  # each board's average rating, weighted by each rated player's chance of sitting there
-            exp = [expected_rating(rows, rated, b) for b in range(n_boards)]
-            data.append(["Expected rating", ""] + [e or "-" for e in exp] + [""])
-            extra += [("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 9.5),
-                      ("LINEABOVE", (0, -1), (-1, -1), 1.2, colors.HexColor("#9fb0a8"))]
         first, rcol = 46 * mm, 15 * mm
         rest = (width - first - rcol) / (n_boards + 1)
         story.append(table(data, [first, rcol] + [rest] * (n_boards + 1), [("ALIGN", (1, 0), (-1, -1), "RIGHT"), *extra]))

@@ -143,7 +143,6 @@ def lineups_view(team, comp):
                            # the name for this board in the single most likely line-up (no one on two boards)
                            "pick": {"player": pick[0], "pct": pick[1], "placeholder": pick[0] in core.PLACEHOLDERS,
                                     "rating": rated.get(pick[0])} if pick else None,
-                           "expected": core.expected_rating(rows, rated, b),
                            "options": [{"player": p, "pct": v, "placeholder": p in core.PLACEHOLDERS,
                                         "rating": rated.get(p)} for p, v in options[:6]]})
         out.append({"opponent": opp, "dates": dates, "matches": len(history), "boards": boards,
@@ -306,7 +305,6 @@ PAGE = r"""<!doctype html>
   .bar i { display:block; height:100%; background:var(--coral); }
   button.bc.unk .bar i { background:#b4aea0; }
   button.bc .pct { font-size:12px; color:var(--muted); margin-top:6px; }
-  button.bc .xr { font-size:12px; color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
   .rt { margin-left:6px; color:var(--muted); font:400 13px/1 var(--sans); font-variant-numeric:tabular-nums; }
   .alts { background:var(--surface-card); border-radius:12px; padding:14px 18px; margin-top:12px; }
   .alt { display:flex; align-items:center; gap:12px; padding:5px 0; color:var(--ink); font-size:15px; }
@@ -697,8 +695,7 @@ function renderLineups() {
     const bar = el("span", "bar"), fillEl = el("i"); fillEl.style.width = (top ? top.pct : 0) + "%"; bar.append(fillEl);
     const name = el("span", "n", top ? who(top.player) : "No data");
     if (top && top.rating) name.append(el("span", "rt", String(top.rating)));
-    card.append(el("span", "cap", "Board " + b.board), name, bar, el("span", "pct", top ? top.pct + "%" : ""),
-                el("span", "xr", b.expected ? "Expected rating " + b.expected : ""));
+    card.append(el("span", "cap", "Board " + b.board), name, bar, el("span", "pct", top ? top.pct + "%" : ""));
     card.onclick = () => { luBoard = i; renderLineups(); };
     boards.append(card);
   });
