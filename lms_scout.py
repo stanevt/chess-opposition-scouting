@@ -95,7 +95,8 @@ def fixtures_of(event_blocks):
             if len(r) < 4:
                 continue
             played = bool(re.search(r"\d", r[1])) and r[1].replace(" ", "") not in ("0-0", "")
-            rows.append({"home": r[0].strip(), "away": r[2].strip(),
+            # cup ties won on a tie-break mark the winner with a trailing "<", e.g. "Boston Spa 1 <"
+            rows.append({"home": r[0].strip().rstrip("<").strip(), "away": r[2].strip().rstrip("<").strip(),
                          "date": parse_date(r[3]), "time": r[4].strip() if len(r) > 4 else "",
                          "result": r[1].strip(), "played": played})
     return rows
@@ -150,6 +151,120 @@ def ratings_from_cards(cards, fixtures):
                 if player and r and player not in PLACEHOLDERS and date >= seen[team].get(player, (dt.date.min,))[0]:
                     seen[team][player] = (date, r)
     return {team: {p: r for p, (_, r) in players.items()} for team, players in seen.items()}
+
+
+NOT_PLAYERS = PLACEHOLDERS | {"Not Named"}  # names on cards that aren't a person
+
+
+def club_of(team):
+    """'Alwoodley D' -> 'Alwoodley', 'Boston Spa 1' -> 'Boston Spa', 'Farsley' -> 'Farsley'."""
+    words = (team or "").split()
+    return " ".join(words[:-1]) if len(words) > 1 and len(words[-1]) <= 2 else " ".join(words)
+
+
+def side_points(text):
+    """One side of a board result: '1' -> (1.0, False), '0(def)' -> (0.0, True), '½' -> (0.5, False)."""
+    default = "def" in text
+    m = re.fullmatch(r"\s*(\d*)(½?)\s*(\(def\))?\s*", text)
+    if not m or not (m.group(1) or m.group(2)):
+        return None, default
+    return float(m.group(1) or 0) + (0.5 if m.group(2) else 0), default
+
+
+def games_from_cards(cards, fixtures, competition):
+    """Every game on the cards, once from each named player's side, as dicts:
+    player, club, team, opponent, opp_team, rating, opp_rating, board, score (1, ½, 0 or None),
+    default (won or lost by default), date, competition, match ('Home v Away').
+
+    Team competitions name the two teams in the header; individual ones (Norman Ellis, Kenneth Appleby) have
+    White and Black columns and a date per game, and no teams.
+    """
+    when = {(f["home"], f["away"]): f["date"] for f in fixtures}
+    out = []
+    for card in cards:
+        header = card.get("header") or []
+        individual = len(header) > 1 and header[1] == "Date"
+        home = away = None
+        if not individual:
+            home, away = header[2].strip(), header[4].strip()
+        for row in card.get("data", []):
+            if not isinstance(row, dict):
+                continue  # adjustment rows
+            if individual:
+                sides = [(None, row.get("wname"), row.get("wrating")), (None, row.get("bname"), row.get("brating"))]
+                date = parse_iso(row.get("date"))
+                match = ""
+            else:
+                sides = [(home, row.get("hname"), row.get("hrating")), (away, row.get("aname"), row.get("arating"))]
+                date = when.get((home, away))
+                match = f"{home} v {away}"
+            b = re.match(r"\s*(\d+)", str(row.get("board", "")))
+            left, _, right = str(row.get("result", "")).partition("-")
+            results = [side_points(left), side_points(right)]
+            default = results[0][1] or results[1][1]
+            names = [full_name(n or "") for _, n, _ in sides]
+            for i in (0, 1):
+                me, them = i, 1 - i
+                if not names[me] or names[me] in NOT_PLAYERS:
+                    continue
+                out.append({"player": names[me], "club": club_of(sides[me][0]) if sides[me][0] else None,
+                            "team": sides[me][0], "opponent": names[them], "opp_team": sides[them][0],
+                            "rating": rating_of(sides[me][2]),
+                            "opp_rating": None if names[them] in NOT_PLAYERS else rating_of(sides[them][2]),
+                            "board": int(b.group(1)) if b else None, "score": results[me][0], "default": default,
+                            "date": date, "competition": competition, "match": match})
+    return out
+
+
+def parse_iso(text):
+    try:
+        return dt.date.fromisoformat(str(text))
+    except ValueError:
+        return None
+
+
+def player_record(games, name, team=None):
+    """A player's season from games_from_cards: their games (newest first) and what they add up to.
+
+    Players are matched by name and club (the club of `team`), so two people with the same name at different
+    clubs stay apart. Games from individual competitions carry no club, so they match by name alone.
+    """
+    club = club_of(team) if team else None
+    mine = [g for g in games if g["player"] == name and (club is None or g["club"] in (None, club))]
+    mine.sort(key=lambda g: g["date"] or dt.date.min, reverse=True)
+    scored = [g for g in mine if g["score"] is not None]
+    wins = sum(g["score"] == 1 for g in scored)
+    draws = sum(g["score"] == 0.5 for g in scored)
+    losses = sum(g["score"] == 0 for g in scored)
+    # performance: games actually played against a rated opponent
+    rated = [g for g in scored if not g["default"] and g["opp_rating"]]
+    avg_opp = round(sum(g["opp_rating"] for g in rated) / len(rated)) if rated else None
+    perf = None
+    if rated:
+        w = sum(g["score"] == 1 for g in rated)
+        lo = sum(g["score"] == 0 for g in rated)
+        perf = round(avg_opp + 400 * (w - lo) / len(rated))
+    ratings = [(g["date"] or dt.date.min, g["rating"]) for g in mine if g["rating"]]
+    ratings.sort()
+    boards = defaultdict(lambda: [0, 0.0])  # board -> [games, points]
+    for g in mine:
+        if g["board"]:
+            boards[g["board"]][0] += 1
+            boards[g["board"]][1] += g["score"] or 0
+    teams = defaultdict(int)
+    for g in mine:
+        if g["team"]:
+            teams[g["team"]] += 1
+    return {
+        "games": mine, "played": len(mine), "points": sum(g["score"] for g in scored),
+        "wins": wins, "draws": draws, "losses": losses,
+        "avg_opp": avg_opp, "performance": perf, "performance_games": len(rated),
+        "rating": ratings[-1][1] if ratings else None,
+        "first_rating": ratings[0][1] if ratings else None,
+        "first_rating_date": ratings[0][0] if ratings and ratings[0][0] != dt.date.min else None,
+        "boards": {b: tuple(v) for b, v in sorted(boards.items())},
+        "teams": sorted(teams, key=lambda t: -teams[t]),
+    }
 
 
 def lineups_from_cards(cards, fixtures):

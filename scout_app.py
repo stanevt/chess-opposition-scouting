@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -153,6 +154,54 @@ def lineups_view(team, comp):
                                  "players": [bd.get(i, "") for i in range(1, n_boards + 1)]}
                                 for d, bd in reversed(history)]})
     return {"team": team, "n_boards": n_boards, "opponents": out}
+
+
+def season_games():
+    """Every game this season, in every competition (divisions, cups, rapidplay), for the player pages."""
+    def one(comp):
+        try:
+            fx = fixtures(comp)
+        except Exception:  # individual competitions may have no fixtures table
+            fx = []
+        return core.games_from_cards(core.api("match", {"org": ORG, "name": comp}), fx, comp)
+
+    def load():
+        comps = list(season()["events"].values())
+        with ThreadPoolExecutor(max_workers=8) as pool:  # about 10 competitions: fetch them side by side
+            return [g for games in pool.map(one, comps) for g in games]
+
+    return cached("games", load)
+
+
+def player_view(name, team=""):
+    """One player's season: rating, score, boards and every game, newest first."""
+    rec = core.player_record(season_games(), name, team or None)
+    if not rec["games"]:
+        raise ValueError(f"No games found for {name} this season.")
+    games = []
+    for g in rec["games"]:
+        d = g["date"]
+        games.append({"day": str(d.day) if d else "", "month": d.strftime("%b") if d else "",
+                      "opponent": g["opponent"], "opp_rating": g["opp_rating"], "opp_team": g["opp_team"] or "",
+                      "opp_link": g["opponent"] not in core.NOT_PLAYERS,
+                      "match": g["match"], "competition": g["competition"], "board": g["board"],
+                      "outcome": None if g["score"] is None else "W" if g["score"] == 1 else "D" if g["score"] == 0.5 else "L",
+                      "default": g["default"]})
+    boards = rec["boards"]
+    usual = max(boards, key=lambda b: boards[b][0]) if boards else None
+    first = rec["first_rating_date"]
+    # a bare club name ("Farsley", from a cup) adds nothing next to one of its teams ("Farsley A")
+    teams = [t for t in rec["teams"] if not (core.club_of(t) == t and any(o != t and core.club_of(o) == t for o in rec["teams"]))]
+    return {"player": name, "teams": teams, "played": rec["played"],
+            "points": rec["points"], "wins": rec["wins"], "draws": rec["draws"], "losses": rec["losses"],
+            "rating": rec["rating"],
+            "rating_change": rec["rating"] - rec["first_rating"] if rec["rating"] and rec["first_rating"] else None,
+            "rating_since": first.strftime("%B") if first else "",
+            "avg_opp": rec["avg_opp"], "performance": rec["performance"], "performance_games": rec["performance_games"],
+            "usual_board": usual, "usual_board_games": boards[usual][0] if usual else 0,
+            "boards": [{"board": b, "games": boards.get(b, (0, 0))[0], "points": boards.get(b, (0, 0))[1]}
+                       for b in range(1, max(boards, default=0) + 1)],
+            "games": games}
 
 
 def make_pdf(team, comp):
@@ -355,6 +404,47 @@ PAGE = r"""<!doctype html>
     .skel .l, .dots i { animation:pulse 1.3s ease-in-out infinite; }
     .dots i:nth-child(2) { animation-delay:.15s; } .dots i:nth-child(3) { animation-delay:.3s; }
   }
+  /* player page */
+  button.plink { display:inline; height:auto; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:inherit; cursor:pointer;
+    text-decoration:underline; text-decoration-color:var(--hairline); text-decoration-thickness:1px; text-underline-offset:3px; }
+  button.plink:hover { text-decoration-color:var(--coral); }
+  #player { display:none; }
+  #player > .back { margin-bottom:16px; }
+  .pl-head { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; flex-wrap:wrap; margin:12px 0 8px; }
+  .pl-head h1 { margin:0; font-size:44px; letter-spacing:-.5px; }
+  .pl-meta { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; color:var(--muted); font-size:14px; }
+  .pl-rating { text-align:right; }
+  .pl-rating .big { color:var(--ink); font:400 44px/1 var(--serif); font-variant-numeric:tabular-nums; }
+  .pl-rating .s { color:var(--muted); font-size:13px; margin-top:4px; }
+  .pl-up { color:#27613a; } .pl-down { color:#8f2f2f; }
+  #pl-next { margin:24px 0; }
+  #pl-next .t { font:400 22px/1.25 var(--serif); margin-top:4px; }
+  #pl-next .pc { font:400 34px/1 var(--serif); font-variant-numeric:tabular-nums; text-align:right; }
+  #pl-next .pcl { color:var(--on-dark-soft); font-size:13px; text-align:right; }
+  .pl-stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin:24px 0 28px; }
+  #pl-next:not([hidden]) + .pl-stats { margin-top:0; }
+  .pl-stat { background:var(--surface-card); border-radius:12px; padding:16px 18px; }
+  .pl-stat .v { color:var(--ink); font:400 30px/1.1 var(--serif); margin-top:6px; font-variant-numeric:tabular-nums; }
+  .pl-stat .s { color:var(--muted); font-size:13px; margin-top:2px; }
+  .wdl { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:10px; background:var(--canvas); }
+  .wdl i { display:block; height:100%; }
+  .pl-boards { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin:12px 0 32px; }
+  .pl-bd { border:1px solid var(--hairline); border-radius:12px; padding:12px; }
+  .pl-bd .n { color:var(--ink); font:400 22px/1 var(--serif); margin:8px 0 10px; font-variant-numeric:tabular-nums; }
+  .pl-bd .s { color:var(--muted); font-size:12px; margin-top:6px; }
+  .pl-g { display:grid; grid-template-columns:48px 1fr auto 32px; align-items:center; gap:16px; padding:12px 14px; border:1px solid var(--hairline); border-radius:12px; margin-bottom:8px; }
+  .pl-g .opp { color:var(--ink); font-weight:500; }
+  .pl-g .opp.ph { color:var(--muted); font-style:italic; font-weight:400; }
+  .pl-g .ctx { color:var(--muted); font-size:13px; margin-top:2px; }
+  .pl-g .bdc { color:var(--muted); font-size:13px; white-space:nowrap; }
+  .pl-g .def { font-size:12px; color:var(--muted); margin-left:6px; }
+  .pl-g .badge { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:500 13px/1 var(--sans); background:var(--hairline); color:var(--muted); }
+  .pl-g .badge.W { background:#e3f1e6; color:#27613a; } .pl-g .badge.L { background:#f8e1e1; color:#8f2f2f; } .pl-g .badge.D { background:#f9ecd6; color:#7a5a1d; }
+  @media (max-width:640px) {
+    .pl-head h1 { font-size:34px; } .pl-rating .big { font-size:34px; }
+    .pl-stats { grid-template-columns:repeat(2, 1fr); }
+    .pl-g { grid-template-columns:48px 1fr 32px; } .pl-g .bdc { display:none; }
+  }
   footer { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
   body.hosted #quit { display:none !important; }
   .app-only { display:none !important; }
@@ -451,6 +541,27 @@ PAGE = r"""<!doctype html>
       </div>
     </section>
 
+    <section id="player">
+      <button class="back" id="pl-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg><span id="pl-back-label">Line Ups</span></button>
+      <p class="status" id="status-pl"></p>
+      <div id="pl-body" hidden>
+        <div class="pl-head">
+          <div><h1 id="pl-name"></h1><div class="pl-meta" id="pl-meta"></div></div>
+          <div class="pl-rating" id="pl-rating"><div class="cap">Rating</div><div class="big" id="pl-rating-v"></div><div class="s" id="pl-rating-s"></div></div>
+        </div>
+        <div class="hero" id="pl-next" hidden>
+          <div><div class="cap">Next against you</div><div class="t" id="pl-next-t"></div></div>
+          <div><div class="pc" id="pl-next-pc"></div><div class="pcl" id="pl-next-l"></div></div>
+        </div>
+        <div class="pl-stats" id="pl-stats"></div>
+        <div class="cap">Boards played</div>
+        <div class="pl-boards" id="pl-boards"></div>
+        <div class="cap">Games this season</div>
+        <div style="margin-top:12px" id="pl-games"></div>
+        <button class="exp" id="pl-more" hidden></button>
+      </div>
+    </section>
+
     <section id="report">
       <button class="back" id="report-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg><span id="report-back-label">Timetable</span></button>
       <h1 id="report-title"></h1>
@@ -485,7 +596,7 @@ addEventListener("pywebviewready", markApp);
 let view = "search";
 function status(msg, kind) {  // the message sits under the back button of whichever screen is showing
   document.querySelectorAll(".status").forEach((x) => { x.textContent = ""; x.className = "status"; });
-  const s = $(view === "search" ? "status" : view === "lineups" ? "status-lu" : view === "report" ? "report-msg" : "status-team");
+  const s = $(view === "search" ? "status" : view === "lineups" ? "status-lu" : view === "player" ? "status-pl" : view === "report" ? "report-msg" : "status-team");
   s.textContent = msg || ""; s.className = "status" + (kind ? " " + kind : "");
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -666,12 +777,13 @@ const PLACEHOLDER = { "New Player": "Unknown new player", "Default": "Board left
 let lu = null, luIdx = 0, luBoard = 0;
 function who(p) { return PLACEHOLDER[p] || p; }
 function surname(p) { return PLACEHOLDER[p] ? p.toLowerCase() : p; }
-function showView(name) {  // "search", "team" (timetable), "lineups" or "report"
+function showView(name) {  // "search", "team" (timetable), "lineups", "player" or "report"
   view = name === "team" ? "timetable" : name;
   $("search").style.display = name === "search" ? "block" : "none";
   $("team-view").style.display = name === "team" ? "block" : "none";
   $("lineups").style.display = name === "lineups" ? "block" : "none";
   $("report").style.display = name === "report" ? "block" : "none";
+  $("player").style.display = name === "player" ? "block" : "none";
   window.scrollTo({ top: 0 });
 }
 function renderLineups() {
@@ -703,7 +815,8 @@ function renderLineups() {
   alts.append(el("div", "cap", "If you play board " + sel.board));
   sel.options.slice(0, 4).forEach((x) => {
     const r = el("div", "alt"), bar = el("span", "bar"), f = el("i"); f.style.width = x.pct + "%"; bar.append(f);
-    const nm = el("span", "nm" + (x.placeholder ? " ph" : ""), who(x.player));
+    const nm = el("span", "nm" + (x.placeholder ? " ph" : ""));
+    nm.append(x.placeholder ? who(x.player) : playerLink(x.player, o.opponent));
     if (x.rating) nm.append(el("span", "rt", String(x.rating)));
     r.append(nm, bar, el("span", "pc", x.pct + "%"));
     alts.append(r);
@@ -718,7 +831,8 @@ function renderLineups() {
   const topPlayer = sel.pick && sel.pick.player;
   o.players.forEach((p, ri) => {
     const tr = el("tr"); if (ri >= LU_PLAYERS) { tr.hidden = true; tr.dataset.extra = "1"; }
-    tr.append(el("td", p.placeholder ? "ph" : "", who(p.player)), el("td", "rt", p.rating ? String(p.rating) : ""));
+    const nameTd = el("td", p.placeholder ? "ph" : ""); nameTd.append(p.placeholder ? who(p.player) : playerLink(p.player, o.opponent));
+    tr.append(nameTd, el("td", "rt", p.rating ? String(p.rating) : ""));
     p.boards.forEach((v, i) => {
       const td = el("td", v ? "" : "z", v + "%");
       if (v) td.style.background = "rgba(204,120,92," + (Math.min(v, 100) * 0.0072).toFixed(2) + ")";
@@ -733,7 +847,7 @@ function renderLineups() {
   o.history.forEach((h, i) => {
     const r = el("div", "ln"); if (i >= LU_HISTORY) { r.hidden = true; r.dataset.extra = "1"; }
     const sp = el("span");
-    h.players.forEach((p, k) => { if (k) sp.append(", "); sp.append(el(PLACEHOLDER[p] ? "i" : "span", "", surname(p))); });
+    h.players.forEach((p, k) => { if (k) sp.append(", "); sp.append(PLACEHOLDER[p] ? el("i", "", surname(p)) : (p ? playerLink(p, o.opponent) : "")); });
     r.append(el("b", "", h.date), sp); hist.append(r);
   });
   wireMore($("lu-more-history"), hist, o.history.length - LU_HISTORY, "earlier line-ups");
@@ -752,6 +866,114 @@ async function openLineups(opponent) {
 }
 $("lineups-btn").onclick = () => openLineups();
 $("lu-back").onclick = () => { showView("team"); status(""); };
+
+/* ---- player page ---- */
+const PL_GAMES = 8;
+let plStack = [];  // players opened one after another, so Back returns to the previous one
+function fmtPts(x) { const w = Math.floor(x); return (w || x === 0 ? String(w) : "") + (x % 1 ? "\u00bd" : ""); }
+function playerLink(name, team) {  // a player's name that opens their page
+  const b = el("button", "plink", name); b.type = "button";
+  b.onclick = (e) => { e.stopPropagation(); openPlayer(name, team); };
+  return b;
+}
+function nextAgainstYou(name) {  // from your upcoming opponents' line-ups: how likely they play you, and where
+  if (!lu || !chosen) return null;
+  const order = [lu.opponents[luIdx]].concat(lu.opponents.filter((_, i) => i !== luIdx));  // the one you came from first
+  const o = order.find((x) => x && x.dates.length && x.players.some((q) => q.player === name));
+  const p = o && o.players.find((x) => x.player === name);
+  if (!p) return null;
+  const best = p.boards.reduce((bi, v, i, a) => (v > a[bi] ? i : bi), 0);
+  if (!p.boards[best]) return null;
+  const d = o.dates[0], home = d.venue === "Home";
+  return { title: (home ? chosen.team + " v " + o.opponent : o.opponent + " v " + chosen.team) + " \u00b7 " + d.date,
+           pct: p.boards[best], board: best + 1 };
+}
+function stat(cap, value, sub, extra) {
+  const s = el("div", "pl-stat"); s.append(el("div", "cap", cap), el("div", "v", value));
+  if (extra) s.append(extra);
+  s.append(el("div", "s", sub)); return s;
+}
+function renderPlayer(p) {
+  $("pl-name").textContent = p.player;
+  const meta = $("pl-meta"); meta.replaceChildren();
+  p.teams.forEach((t) => meta.append(el("span", "tag", t)));
+  meta.append(el("span", "", "This season \u00b7 " + p.played + (p.played === 1 ? " game" : " games")));
+  $("pl-rating").hidden = !p.rating;
+  $("pl-rating-v").textContent = p.rating || "";
+  const rs = $("pl-rating-s"); rs.replaceChildren();
+  if (p.rating_change) {
+    rs.append(el("span", p.rating_change > 0 ? "pl-up" : "pl-down", (p.rating_change > 0 ? "\u25b2 " : "\u25bc ") + Math.abs(p.rating_change)),
+              document.createTextNode(" since " + p.rating_since));
+  } else if (p.rating_since) rs.textContent = "Unchanged since " + p.rating_since;
+
+  const nx = nextAgainstYou(p.player);
+  $("pl-next").hidden = !nx;
+  if (nx) { $("pl-next-t").textContent = nx.title; $("pl-next-pc").textContent = nx.pct + "%"; $("pl-next-l").textContent = "likely on board " + nx.board; }
+
+  const stats = $("pl-stats"); stats.replaceChildren();
+  const n = p.wins + p.draws + p.losses, bar = el("div", "wdl");
+  [[p.wins, "#6fae7f"], [p.draws, "#e8a55a"], [p.losses, "#d07a7a"]].forEach(([k, c]) => {
+    if (!k) return; const i = el("i"); i.style.width = (100 * k / n) + "%"; i.style.background = c; bar.append(i);
+  });
+  stats.append(stat("Score", fmtPts(p.points) + " / " + n, p.wins + " won \u00b7 " + p.draws + " drawn \u00b7 " + p.losses + " lost", n ? bar : null));
+  const diff = p.performance && p.rating ? p.performance - p.rating : null;
+  stats.append(stat("Performance", p.performance || "\u2013",
+    diff == null ? (p.performance ? "from " + p.performance_games + " games" : "no rated games yet")
+                 : Math.abs(diff) + (diff >= 0 ? " above" : " below") + " their rating"));
+  stats.append(stat("Opponents", p.avg_opp || "\u2013", "average rating"));
+  stats.append(stat("Usual board", p.usual_board ? "Board " + p.usual_board : "\u2013",
+    p.usual_board ? p.usual_board_games + " of " + p.played + " games" : ""));
+
+  const boards = $("pl-boards"); boards.replaceChildren();
+  const count = Math.max(p.boards.length, lu ? lu.n_boards : 0), most = Math.max(1, ...p.boards.map((b) => b.games));
+  for (let i = 0; i < count; i++) {
+    const b = p.boards[i] || { board: i + 1, games: 0, points: 0 };
+    const c = el("div", "pl-bd"), bar2 = el("div", "bar"), f = el("i"); f.style.width = (100 * b.games / most) + "%"; bar2.append(f);
+    c.append(el("div", "cap", "Board " + b.board), el("div", "n", String(b.games)), bar2,
+             el("div", "s", b.games ? fmtPts(b.points) + " / " + b.games : "\u2013"));
+    boards.append(c);
+  }
+
+  const list = $("pl-games"); list.replaceChildren();
+  p.games.forEach((g, i) => {
+    const r = el("div", "pl-g"); if (i >= PL_GAMES) { r.hidden = true; r.dataset.extra = "1"; }
+    const tile = el("div", "tile"); tile.append(el("b", "", g.day || "?"), el("span", "", g.month));
+    const mid = el("div"), opp = el("div");
+    if (g.opp_link) { const a = playerLink(g.opponent, g.opp_team); a.classList.add("opp"); opp.append(a); }
+    else opp.append(el("span", "opp ph", g.opponent === "Default" ? "No opponent" : who(g.opponent)));
+    if (g.opp_rating) opp.append(el("span", "rt", String(g.opp_rating)));
+    if (g.default) opp.append(el("span", "def", g.outcome === "W" ? "won by default" : g.outcome === "L" ? "lost by default" : "default"));
+    mid.append(opp, el("div", "ctx", [g.match, g.competition].filter(Boolean).join(" \u00b7 ")));
+    const badge = el("span", "badge " + (g.outcome || ""), g.outcome === "D" ? "\u00bd" : g.outcome || "\u2013");
+    badge.title = WORDS[g.outcome] || "No result";
+    r.append(tile, mid, el("span", "bdc", g.board ? "Board " + g.board : ""), badge);
+    list.append(r);
+  });
+  wireMore($("pl-more"), list, p.games.length - PL_GAMES, "more games");
+  $("pl-body").hidden = false; $("player").dataset.ready = "1";
+}
+async function loadPlayer(name, team) {
+  $("pl-body").hidden = true; $("player").dataset.ready = "";
+  $("pl-back-label").textContent = plStack.length > 1 ? plStack[plStack.length - 2].name : "Line Ups";
+  showView("player"); status("Loading " + name + "\u2026");
+  try {
+    const p = await (await get("/api/player", { name: name, team: team || "" })).json();
+    const top = plStack[plStack.length - 1];
+    if (view !== "player" || !top || top.name !== name) return;  // they moved on meanwhile
+    renderPlayer(p); status("");
+  } catch (e) { status("Could not load " + name + ": " + e.message, "err"); }
+}
+function openPlayer(name, team) {
+  if (view !== "player") plStack = [];
+  plStack.push({ name: name, team: team });
+  loadPlayer(name, team);
+}
+$("pl-back").onclick = () => {
+  plStack.pop();
+  const prev = plStack[plStack.length - 1];
+  if (prev) loadPlayer(prev.name, prev.team);
+  else { showView("lineups"); status(""); }
+};
 
 /* ---- the report (PDF) screen ---- */
 let report = { team: null, ready: false, from: "team" };
@@ -898,6 +1120,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.dumps(timetable(q["team"], q["competition"])), "application/json")
             if url.path == "/api/lineups":
                 return self._send(200, json.dumps(lineups_view(q["team"], q["competition"])), "application/json")
+            if url.path == "/api/player":
+                return self._send(200, json.dumps(player_view(q["name"], q.get("team", ""))), "application/json")
             if url.path == "/api/pdf":
                 pdf = get_pdf(q["team"], q["competition"])
                 name = core.safe(q["team"]).encode("ascii", "ignore").decode() or "scouting"

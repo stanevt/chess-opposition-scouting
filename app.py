@@ -1,14 +1,14 @@
 """Entry point for the hosted version on Vercel. (The desktop app is scout_app.py.)
 
-Vercel looks for this file by name and sends every address that isn't the static page here. The four data
-calls are /api/teams, /api/timetable, /api/lineups and /api/pdf, answered by webapi.respond().
+Vercel looks for this file by name and sends every address that isn't the static page here. The data
+calls are /api/teams, /api/timetable, /api/lineups, /api/player and /api/pdf, answered by webapi.respond().
 """
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
 from webapi import respond
 
-KINDS = {"teams", "timetable", "lineups", "pdf"}
+KINDS = {"teams", "timetable", "lineups", "player", "pdf"}
 
 
 class Handler(BaseHTTPRequestHandler):

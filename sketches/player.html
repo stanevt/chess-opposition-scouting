@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opposition scouting – player page sketch</title>
+<!-- A design sketch only: made-up players and sample data, nothing here is wired to the app.
+     Reached by tapping any name in Line Ups (board cards, alternatives, the players table, past line-ups). -->
+<style>
+  :root {
+    --canvas:#faf9f5; --surface-card:#efe9de; --surface-strong:#e8e0d2;
+    --dark:#181715; --dark-elevated:#252320;
+    --ink:#141413; --body:#3d3d3a; --muted:#6c6a64; --hairline:#e6dfd8;
+    --coral:#cc785c; --coral-active:#a9583e; --on-dark:#faf9f5; --on-dark-soft:#a09d96;
+    --serif:"Copernicus","Tiempos Headline",Georgia,"Times New Roman",serif;
+    --sans:"StyreneB",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--canvas); color:var(--body); font:400 16px/1.55 var(--sans); }
+  .nav { position:sticky; top:0; z-index:10; height:56px; background:var(--canvas); border-bottom:1px solid var(--hairline); }
+  .nav .in { max-width:960px; height:100%; margin:0 auto; padding:0 24px; display:flex; align-items:center; gap:12px; color:var(--ink); font:400 20px/1 var(--serif); }
+  .nav .logo { width:28px; height:28px; border-radius:7px; background:var(--coral); display:grid; place-items:center; color:#fff; font:600 15px/1 var(--sans); }
+  main { max-width:960px; margin:0 auto; padding:28px 24px 64px; }
+  .back { display:inline-flex; align-items:center; gap:6px; height:36px; padding:0 14px 0 10px; border-radius:8px; background:var(--canvas); border:1px solid var(--hairline); color:var(--ink); font:500 14px/1 var(--sans); cursor:pointer; }
+  .cap { font:500 12px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .tag { display:inline-block; padding:1px 10px; border-radius:9999px; background:var(--surface-card); color:var(--body); font:500 12px/1.6 var(--sans); }
+
+  /* header */
+  .head { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; flex-wrap:wrap; margin:28px 0 8px; }
+  h1 { margin:0; color:var(--ink); font:400 44px/1.1 var(--serif); letter-spacing:-.5px; }
+  .meta { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; color:var(--muted); font-size:14px; }
+  .rating { text-align:right; }
+  .rating .big { color:var(--ink); font:400 44px/1 var(--serif); font-variant-numeric:tabular-nums; }
+  .rating .sub { color:var(--muted); font-size:13px; margin-top:4px; }
+  .up { color:#27613a; } .down { color:#8f2f2f; }
+
+  /* next match banner */
+  .hero { background:var(--dark); color:var(--on-dark); border-radius:12px; padding:20px 24px; margin:24px 0; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+  .hero .cap { color:var(--on-dark-soft); }
+  .hero .t { font:400 22px/1.25 var(--serif); margin-top:4px; }
+  .hero .pc { font:400 34px/1 var(--serif); font-variant-numeric:tabular-nums; }
+  .hero .pcl { color:var(--on-dark-soft); font-size:13px; text-align:right; }
+
+  /* stats */
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:28px; }
+  .stat { background:var(--surface-card); border-radius:12px; padding:16px 18px; }
+  .stat .v { color:var(--ink); font:400 30px/1.1 var(--serif); margin-top:6px; font-variant-numeric:tabular-nums; }
+  .stat .s { color:var(--muted); font-size:13px; margin-top:2px; }
+  .wdl { display:flex; height:6px; border-radius:3px; overflow:hidden; margin-top:10px; background:var(--canvas); }
+  .wdl i { display:block; height:100%; }
+
+  /* boards */
+  .boards { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin:12px 0 32px; }
+  .bd { border:1px solid var(--hairline); border-radius:12px; padding:12px; background:var(--canvas); }
+  .bd .n { color:var(--ink); font:400 22px/1 var(--serif); margin:8px 0 10px; font-variant-numeric:tabular-nums; }
+  .bar { height:4px; border-radius:2px; background:var(--surface-card); overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--coral); }
+  .bd .s { color:var(--muted); font-size:12px; margin-top:6px; }
+
+  /* games */
+  .games { margin-top:12px; }
+  .g { display:grid; grid-template-columns:58px 1fr auto 40px; align-items:center; gap:16px; padding:12px 14px; border:1px solid var(--hairline); border-radius:12px; margin-bottom:8px; background:var(--canvas); }
+  .tile { width:48px; height:52px; border-radius:8px; background:var(--surface-card); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .tile b { color:var(--ink); font:400 20px/1 var(--serif); } .tile span { color:var(--muted); font:500 10px/1.4 var(--sans); text-transform:uppercase; letter-spacing:1px; }
+  .opp { color:var(--ink); font-weight:500; }
+  a.opp { text-decoration:none; border-bottom:1px solid var(--hairline); } a.opp:hover { border-color:var(--coral); }
+  .opp .r { color:var(--muted); font-weight:400; font-size:14px; margin-left:6px; font-variant-numeric:tabular-nums; }
+  .ctx { color:var(--muted); font-size:13px; margin-top:2px; }
+  .board-chip { color:var(--muted); font-size:13px; white-space:nowrap; }
+  .badge { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:500 13px/1 var(--sans); justify-self:end; }
+  .badge.W { background:#e3f1e6; color:#27613a; } .badge.L { background:#f8e1e1; color:#8f2f2f; } .badge.D { background:#f9ecd6; color:#7a5a1d; }
+  .def { font-size:11px; color:var(--muted); margin-left:6px; }
+
+  /* annotation layer for the sketch only */
+  .ann { margin:56px 0 0; padding:18px 20px; border:1px dashed #c9c4b8; border-radius:12px; color:var(--muted); font-size:14px; }
+  .ann b { color:var(--ink); }
+  .ann ul { margin:8px 0 0; padding-left:18px; }
+
+  @media (max-width:640px) {
+    h1 { font-size:34px; } .rating .big { font-size:34px; }
+    .stats { grid-template-columns:repeat(2, 1fr); }
+    .boards { grid-template-columns:repeat(5, minmax(56px, 1fr)); overflow-x:auto; }
+    .g { grid-template-columns:52px 1fr 36px; } .board-chip { display:none; }
+  }
+</style></head>
+<body>
+<div class="nav"><div class="in"><span class="logo">♜</span>Opposition scouting</div></div>
+<main>
+  <button class="back">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>Line Ups
+  </button>
+
+  <div class="head">
+    <div>
+      <h1>Daniel Hartley</h1>
+      <div class="meta"><span class="tag">Alwoodley D</span><span class="tag">Alwoodley C</span><span>2026–27 season · 9 games</span></div>
+    </div>
+    <div class="rating">
+      <div class="cap">Rating</div>
+      <div class="big">1580</div>
+      <div class="sub"><span class="up">▲ 22</span> since September</div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div>
+      <div class="cap">Next against you</div>
+      <div class="t">Alwoodley D v Leeds D · Wed 13 Jan</div>
+    </div>
+    <div><div class="pc">86%</div><div class="pcl">likely on board 1</div></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="cap">Score</div><div class="v">6 / 9</div>
+      <div class="wdl"><i style="width:56%;background:#6fae7f"></i><i style="width:22%;background:#e8a55a"></i><i style="width:22%;background:#d07a7a"></i></div>
+      <div class="s">5 won · 2 drawn · 2 lost</div></div>
+    <div class="stat"><div class="cap">Performance</div><div class="v">1696</div><div class="s">116 above their rating</div></div>
+    <div class="stat"><div class="cap">Opponents</div><div class="v">1563</div><div class="s">average rating</div></div>
+    <div class="stat"><div class="cap">Usual board</div><div class="v">Board 1</div><div class="s">7 of 9 games</div></div>
+  </div>
+
+  <div class="cap">Boards played</div>
+  <div class="boards">
+    <div class="bd"><div class="cap">Board 1</div><div class="n">7</div><div class="bar"><i style="width:78%"></i></div><div class="s">5 / 7</div></div>
+    <div class="bd"><div class="cap">Board 2</div><div class="n">2</div><div class="bar"><i style="width:22%"></i></div><div class="s">1 / 2</div></div>
+    <div class="bd"><div class="cap">Board 3</div><div class="n">0</div><div class="bar"></div><div class="s">–</div></div>
+    <div class="bd"><div class="cap">Board 4</div><div class="n">0</div><div class="bar"></div><div class="s">–</div></div>
+    <div class="bd"><div class="cap">Board 5</div><div class="n">0</div><div class="bar"></div><div class="s">–</div></div>
+  </div>
+
+  <div class="cap">Games this season</div>
+  <div class="games">
+    <div class="g"><div class="tile"><b>9</b><span>Dec</span></div>
+      <div><a class="opp" href="#">Priya Natarajan<span class="r">1602</span></a><div class="ctx">Alwoodley D v Horsforth A · League Division 3</div></div>
+      <span class="board-chip">Board 1</span><span class="badge W">W</span></div>
+    <div class="g"><div class="tile"><b>2</b><span>Dec</span></div>
+      <div><a class="opp" href="#">Tom Greaves<span class="r">1655</span></a><div class="ctx">Farsley A v Alwoodley D · League Division 3</div></div>
+      <span class="board-chip">Board 1</span><span class="badge D">½</span></div>
+    <div class="g"><div class="tile"><b>25</b><span>Nov</span></div>
+      <div><a class="opp" href="#">Helen Moss<span class="r">1719</span></a><div class="ctx">Alwoodley C v Rose Forgrove D · League Division 2</div></div>
+      <span class="board-chip">Board 2</span><span class="badge L">L</span></div>
+    <div class="g"><div class="tile"><b>18</b><span>Nov</span></div>
+      <div><span class="opp">New Player</span><div class="ctx">Boston Spa D v Alwoodley D · League Division 3</div></div>
+      <span class="board-chip">Board 1</span><span class="badge W">W</span></div>
+    <div class="g"><div class="tile"><b>11</b><span>Nov</span></div>
+      <div><span class="opp">No opponent</span><span class="def">won by default</span><div class="ctx">Alwoodley D v Rose Forgrove E · League Division 3</div></div>
+      <span class="board-chip">Board 1</span><span class="badge W">W</span></div>
+    <div class="g"><div class="tile"><b>4</b><span>Nov</span></div>
+      <div><a class="opp" href="#">Sam Whitaker<span class="r">1498</span></a><div class="ctx">Alwoodley D v Boston Spa C · League Division 3</div></div>
+      <span class="board-chip">Board 1</span><span class="badge D">½</span></div>
+  </div>
+  <button class="back" style="width:100%;justify-content:center;margin-top:4px;background:var(--surface-card);border:0">Show 3 more games</button>
+
+
+  <div class="ann">
+    <b>Sketch notes</b> (not part of the design)
+    <ul>
+      <li>Every player name in Line Ups opens this page; opponent names here link to their own page, so you can hop between players.</li>
+      <li>"Next against you" only shows when you came from one of your team's opponents.</li>
+      <li>Covers every competition this season (league divisions, cups, rapidplay), so players who move between teams show in full.</li>
+      <li>Performance = opponents' average rating + 400 × (wins − losses) ÷ games (games won or lost by default would be left out).</li>
+      <li>No colours: the cards don't reliably say who had White.</li>
+    </ul>
+  </div>
+</main>
+</body></html>

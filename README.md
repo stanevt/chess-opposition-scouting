@@ -19,6 +19,8 @@ suggestions. Your club's teams are listed first, and the list comes straight fro
 - **Line Ups:** shows who the next opponent is likely to field on each board. Tap a board to see the
   alternatives and their chances. Below that is every player they've used, and their line-ups so far. Switch
   between your upcoming opponents at the top.
+- **Player pages:** tap a player's name to see their season: rating, score, performance, the boards they
+  play and every game in every competition, with results. Opponents' names open their own pages.
 - **Create PDF:** builds the full scouting report, which appears in the window with **Save PDF** and
   **Open PDF** buttons.
 

@@ -35,6 +35,8 @@ def respond(h, kind):
             return send(200, json.dumps(app.timetable(q["team"], q["competition"])), "application/json", CACHE)
         if kind == "lineups":
             return send(200, json.dumps(app.lineups_view(q["team"], q["competition"])), "application/json", CACHE)
+        if kind == "player":
+            return send(200, json.dumps(app.player_view(q["name"], q.get("team", ""))), "application/json", CACHE)
         if kind == "pdf":
             pdf = app.get_pdf(q["team"], q["competition"])
             name = core.safe(q["team"]).encode("ascii", "ignore").decode() or "scouting"
