@@ -123,9 +123,15 @@ def full_name(raw):
 
 
 def rating_of(text):
-    """'2050 (2070)' -> 2050, the first rating on the match card; None if there isn't one."""
-    m = re.match(r"\s*(\d+)", str(text or ""))
-    return int(m.group(1)) or None if m else None
+    """'2050 (2070)' -> 2050, the first rating on the match card.
+
+    A player with no first rating shows as '0000 (1639)': then the number in brackets is used (where a card has
+    both, they are usually within a few points of each other). None if there is no rating at all.
+    """
+    for number in re.findall(r"\d+", str(text or "")):
+        if int(number):
+            return int(number)
+    return None
 
 
 def ratings_from_cards(cards, fixtures):
@@ -147,10 +153,16 @@ def ratings_from_cards(cards, fixtures):
 
 
 def expected_rating(rows, ratings, board):
-    """The opponent's average rating on one board (0-based), weighting each rated player by their chance there."""
+    """The opponent's average rating on one board (0-based), weighting each rated player by their chance there.
+
+    None when under half of the chance there is on rated players (say it is mostly "New Player"), as an
+    average of the few rated ones would mislead. "Default" (an unfilled board) has no player, so is left out."""
     pairs = [(vals[board], ratings[p]) for p, vals, _ in rows if vals[board] and p in ratings]
     weight = sum(w for w, _ in pairs)
-    return round(sum(w * r for w, r in pairs) / weight) if weight else None
+    seated = sum(vals[board] for p, vals, _ in rows if p != "Default")
+    if not weight or weight * 2 < seated:
+        return None
+    return round(sum(w * r for w, r in pairs) / weight)
 
 
 def lineups_from_cards(cards, fixtures):

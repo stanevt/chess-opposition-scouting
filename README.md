@@ -158,8 +158,10 @@ choose Build apps, then Run workflow, and download the results when it finishes.
   "Plays at all" is the share of matches a name appeared in, counted once per match.
 - **Most likely line-up:** the one line-up with the highest total chance, so no player is put on two boards.
   "Default" and "New Player" can fill several.
-- **Ratings:** each player's rating from their latest match card (the first number shown there). A board's
-  expected rating is the average of the rated players who might sit there, weighted by their chances.
+- **Ratings:** each player's rating from their latest match card: the first number shown there, or the one in
+  brackets when the first is 0000. A board's expected rating is the
+  average of the rated players who might sit there, weighted by their chances. It is left out when most of
+  the chance is on unrated players such as "New Player".
 - **"New Player"** is an unnamed player on a match card. **"Default"** is a board the team left unfilled.
 - **Limits:** it can't know who is available on the night, and clubs share players between their teams, so
   someone from a stronger side can drop in. Only about seven matches are in each sample, so read it as the
