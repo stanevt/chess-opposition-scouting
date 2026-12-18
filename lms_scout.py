@@ -142,6 +142,11 @@ def matrix(lineups, n_boards):
 
 
 # ------------------------------------------------------------------- the PDF
+def day_str(d, weekday=True):
+    """'Wed 13 Jan 2027'. Avoids %-d, which Windows does not support."""
+    return (d.strftime("%a ") if weekday else "") + f"{d.day} " + d.strftime("%b %Y")
+
+
 def shade(pct):
     a = min(pct, 100) * 0.0085
     return colors.Color(*[1 - a * (1 - c / 255) for c in GREEN])
@@ -175,7 +180,7 @@ def table(data, widths, extra=(), font=9.5):
 
 def build_pdf(path, team, upcoming, lineups, n_boards):
     s = styles()
-    doc = SimpleDocTemplate(str(path), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
+    doc = SimpleDocTemplate(path if hasattr(path, "write") else str(path), pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm,
                             topMargin=16 * mm, bottomMargin=16 * mm, title=team)
     width = A4[0] - 30 * mm
     story = [Paragraph(team, s["title"]), Spacer(1, 3 * mm),
@@ -186,7 +191,7 @@ def build_pdf(path, team, upcoming, lineups, n_boards):
         rows = [["Date", "Opponent", "Venue"]]
         for f in upcoming:
             home = f["home"] == team
-            rows.append([f["date"].strftime("%a %-d %b %Y"), (f["away"] if home else f["home"]) or "To be decided",
+            rows.append([day_str(f["date"]), (f["away"] if home else f["home"]) or "To be decided",
                          "Home" if home else "Away"])
         story.append(table(rows, [45 * mm, width - 75 * mm, 30 * mm], [("FONT", (1, 1), (1, -1), "Helvetica-Bold", 10.5)], 10.5))
     else:
@@ -198,7 +203,7 @@ def build_pdf(path, team, upcoming, lineups, n_boards):
         if opp and opp not in seen:
             seen.append(opp)
     for opp in seen:
-        dates = [f"{f['date'].strftime('%a %-d %b %Y')} ({'home' if f['home'] == team else 'away'})"
+        dates = [f"{day_str(f['date'])} ({'home' if f['home'] == team else 'away'})"
                  for f in upcoming if opp in (f["home"], f["away"])]
         story += [PageBreak(), Paragraph(opp, s["h2"]), Paragraph("  ·  ".join(dates), s["when"])]
         history = lineups.get(opp, [])
@@ -227,18 +232,48 @@ def build_pdf(path, team, upcoming, lineups, n_boards):
         cell = ParagraphStyle("cell", fontName="Helvetica", fontSize=9, leading=10.5, textColor=INK)
         data = [head]
         for date, boards in reversed(history):
-            data.append([date.strftime("%-d %b %Y") if date != dt.date.min else "-"]
+            data.append([day_str(date, weekday=False) if date != dt.date.min else "-"]
                         + [Paragraph(escape(boards.get(b, "")), cell) for b in range(1, n_boards + 1)])
         first = 24 * mm
         story.append(table(data, [first] + [(width - first) / n_boards] * n_boards, font=9))
     doc.build(story)
 
 
-# --------------------------------------------------------------------- main
+# ------------------------------------------------- shared helpers (CLI + app)
 def safe(name):
     return re.sub(r"[^\w .-]", "_", name).strip()
 
 
+def club_regex(club):
+    """Teams are the club name plus one short word, e.g. "Leeds D"."""
+    return re.compile(rf"^{re.escape(club)}( \S+)?$")
+
+
+def load_season(org, season_id=None):
+    seasons = api("seasonsWithEvents", {"org": org})
+    season_id = season_id or str(max(int(k) for k in seasons))
+    return season_id, seasons[season_id]
+
+
+def load_fixtures(org, comp):
+    return fixtures_of(api("event", {"org": org, "name": comp}))
+
+
+def load_lineups(org, comp, fixtures):
+    cards = api("match", {"org": org, "name": comp})
+    lineups = lineups_from_cards(cards, fixtures)
+    n_boards = max((max(b) for hist in lineups.values() for _, b in hist), default=5)
+    return lineups, n_boards
+
+
+def upcoming_for(team, fixtures, today=None):
+    today = today or dt.date.today()
+    return sorted((f for f in fixtures if team in (f["home"], f["away"])
+                   and not f["played"] and f["date"] and f["date"] >= today),
+                  key=lambda f: f["date"])
+
+
+# --------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--org", default="692", help="LMS organisation id (692 = Leeds Chess Association)")
@@ -251,9 +286,7 @@ def main():
     ap.add_argument("--out", default="output", help="Output folder")
     args = ap.parse_args()
 
-    seasons = api("seasonsWithEvents", {"org": args.org})
-    season_id = args.season or str(max(int(k) for k in seasons))
-    season = seasons[season_id]
+    _, season = load_season(args.org, args.season)
     print(f"Season: {season['name'].strip()}")
 
     today = dt.date.today()
@@ -265,12 +298,12 @@ def main():
     latest.mkdir(parents=True)
 
     made = 0
-    team_re = re.compile(rf"^{re.escape(args.club)}( \S+)?$")
-    for event_id, comp in season["events"].items():
+    team_re = club_regex(args.club)
+    for comp in season["events"].values():
         if args.include.lower() not in comp.lower():
             continue
         try:
-            fixtures = fixtures_of(api("event", {"org": args.org, "name": comp}))
+            fixtures = load_fixtures(args.org, comp)
         except Exception as exc:
             print(f"  skip {comp}: {exc}")
             continue
@@ -278,13 +311,9 @@ def main():
         if not ours:
             continue
         time.sleep(1)
-        cards = api("match", {"org": args.org, "name": comp})
-        lineups = lineups_from_cards(cards, fixtures)
-        n_boards = max((max(b) for hist in lineups.values() for _, b in hist), default=5)
+        lineups, n_boards = load_lineups(args.org, comp, fixtures)
         for team in ours:
-            upcoming = sorted((f for f in fixtures if team in (f["home"], f["away"])
-                               and not f["played"] and f["date"] and f["date"] >= today),
-                              key=lambda f: f["date"])
+            upcoming = upcoming_for(team, fixtures, today)
             if not upcoming:
                 print(f"  {team} ({comp}): no fixtures left, skipped")
                 continue
@@ -293,10 +322,9 @@ def main():
             build_pdf(path, team, upcoming, lineups, n_boards)
             shutil.copy(path, latest / name)
             made += 1
-            nxt = upcoming[0] if upcoming else None
-            print(f"  {team} ({comp}): {len(upcoming)} fixtures left"
-                  + (f", next {nxt['date']:%a %d %b} v {nxt['away'] if nxt['home'] == team else nxt['home']}" if nxt else "")
-                  + f" -> {path}")
+            nxt = upcoming[0]
+            opp = nxt["away"] if nxt["home"] == team else nxt["home"]
+            print(f"  {team} ({comp}): {len(upcoming)} fixtures left, next {nxt['date']:%a %d %b} v {opp or 'TBC'} -> {path}")
         time.sleep(1)
 
     if not made:

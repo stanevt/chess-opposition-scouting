@@ -1,0 +1,68 @@
+name: Build apps
+
+# Run it by hand (Actions tab > Build apps > Run workflow), or push a tag like v1.0
+# to also publish the apps as a GitHub Release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+          - os: macos-latest
+            label: Mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Build Windows .exe
+        if: runner.os == 'Windows'
+        run: pyinstaller --noconfirm --clean --windowed --onefile --icon assets/icon.ico --name "Chess Scouting" app.py
+      - name: Name the Windows download
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          test -f "dist/Chess Scouting.exe"
+          cp "dist/Chess Scouting.exe" dist/Chess-Scouting-Windows.exe
+          ls -la dist
+
+      - name: Build Mac app
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name "Chess Scouting" --icon assets/icon.icns --osx-bundle-identifier org.chessteam.scouting app.py
+          ditto -c -k --keepParent "dist/Chess Scouting.app" "dist/Chess-Scouting-Mac.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: Chess-Scouting-Windows
+          path: dist/Chess-Scouting-Windows.exe
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: Chess-Scouting-Mac
+          path: dist/Chess-Scouting-Mac.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
