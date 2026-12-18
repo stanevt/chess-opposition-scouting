@@ -66,13 +66,16 @@ def list_teams():
         fx = fixtures(comp)
         for team in {t for f in fx for t in (f["home"], f["away"]) if t}:
             nxt = core.upcoming_for(team, fx)
-            label = ""
+            label, n_opp, n_when, n_venue = "", "", "", ""
             if nxt:
                 f = nxt[0]
                 home = f["home"] == team
-                label = f"{core.day_str(f['date'])} v {(f['away'] if home else f['home']) or 'TBC'} ({'home' if home else 'away'})"
-            out.append({"team": team, "competition": comp, "next": label,
-                        "group": HOME_CLUB if home_re.match(team) else comp})
+                n_opp = (f["away"] if home else f["home"]) or "TBC"
+                n_when = f"{f['date'].strftime('%a')} {f['date'].day} {f['date'].strftime('%b')}"
+                n_venue = "home" if home else "away"
+                label = f"{core.day_str(f['date'])} v {n_opp} ({n_venue})"
+            out.append({"team": team, "competition": comp, "next": label, "next_opp": n_opp, "next_when": n_when,
+                        "next_venue": n_venue, "group": HOME_CLUB if home_re.match(team) else comp})
     out.sort(key=lambda t: (t["group"] != HOME_CLUB, t["group"], t["team"]))
     return {"season": season()["name"].strip(), "teams": out}
 
@@ -87,6 +90,7 @@ def timetable(team, comp):
         is_home = f["home"] == team
         d = f["date"]
         out = {"opponent": (f["away"] if is_home else f["home"]) or "To be decided",
+               "tbc": not (f["away"] if is_home else f["home"]),
                "venue": "Home" if is_home else "Away", "time": f["time"],
                "iso": d.isoformat() if d else "", "weekday": d.strftime("%a") if d else "",
                "day": str(d.day) if d else "?", "month": d.strftime("%b") if d else "",
@@ -175,15 +179,16 @@ PAGE = r"""<!doctype html>
   }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--canvas); color:var(--body); font:400 16px/1.55 var(--sans); }
-  .nav { height:64px; border-bottom:1px solid var(--hairline); }
+  .nav { position:sticky; top:0; z-index:10; height:56px; background:var(--canvas); border-bottom:1px solid transparent; }
+  .nav.scrolled { border-bottom-color:var(--hairline); }
   .nav .in { max-width:960px; height:100%; margin:0 auto; padding:0 24px; display:flex; align-items:center; justify-content:space-between; }
-  .brand { display:flex; align-items:center; gap:12px; color:var(--ink); }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--ink); }
   .brand svg { display:block; flex:none; }
-  .brand .word { font:400 22px/1 var(--serif); letter-spacing:-0.3px; }
+  .brand .word { font:400 20px/1 var(--serif); letter-spacing:-0.2px; }
   button.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border-radius:50%;
     background:var(--canvas); color:var(--ink); border:1px solid var(--hairline); }
   button.icon:active { background:var(--surface-card); }
-  main { max-width:960px; margin:0 auto; padding:48px 24px 64px; }
+  main { max-width:960px; margin:0 auto; padding:32px 24px 64px; }
   h1 { font:400 48px/1.1 var(--serif); letter-spacing:-1px; color:var(--ink); margin:0 0 32px; }
   h2 { font:400 28px/1.2 var(--serif); letter-spacing:-0.3px; color:var(--ink); margin:0 0 16px; }
   .card { background:var(--surface-card); border-radius:12px; padding:32px; }
@@ -194,14 +199,36 @@ PAGE = r"""<!doctype html>
   input:focus { outline:none; border-color:var(--ink); }
   input:disabled { color:var(--muted); }
   .combo { position:relative; flex:1 1 340px; min-width:0; }
-  ul.list { position:absolute; z-index:5; left:0; right:0; top:100%; margin:4px 0 0; padding:6px; list-style:none; background:var(--canvas);
-    border:1px solid var(--hairline); border-radius:12px; max-height:320px; overflow:auto; box-shadow:0 8px 24px rgba(20,20,19,.10); }
+  ul.list { position:absolute; z-index:5; left:0; right:0; top:100%; margin:8px 0 0; padding:8px; list-style:none; background:#fff;
+    border:1px solid var(--hairline); border-radius:14px; max-height:360px; overflow:auto; box-shadow:0 8px 24px rgba(20,20,19,.10); }
   ul.list[hidden] { display:none; }
-  ul.list li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 10px; border-radius:8px; cursor:pointer; color:var(--ink); }
+  ul.list li { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:10px 12px; border-radius:9px; cursor:pointer; color:var(--ink); font-size:16px; }
+  ul.list li b { font-weight:600; }
   ul.list li .comp { color:var(--muted); font-size:13px; white-space:nowrap; }
   ul.list li[aria-selected="true"] { background:var(--surface-card); }
-  ul.list li.grp { cursor:default; padding:10px 10px 4px; font:500 12px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  ul.list li.grp { cursor:default; padding:10px 12px 4px; font:500 12px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
   ul.list li.none { cursor:default; color:var(--muted); }
+  .landing { position:relative; padding:24px 0 8px; }
+  .landing h1 { font-size:48px; max-width:470px; margin:0 0 26px; }
+  .landing .board { position:absolute; right:0; top:22px; }
+  .landing .combo { flex:none; width:100%; }
+  .sf { display:flex; align-items:center; gap:12px; height:56px; padding:0 18px; background:#fff; border:1px solid var(--hairline); border-radius:14px;
+    box-shadow:0 1px 0 rgba(20,20,19,.04), 0 6px 18px rgba(20,20,19,.06); }
+  .sf:focus-within { border-color:var(--ink); }
+  .sf > svg { color:var(--muted); flex:none; }
+  .sf input { flex:1; height:100%; padding:0; border:0; background:transparent; font:400 17px/1.4 var(--sans); }
+  .sf input:focus { outline:none; }
+  .kbd { flex:none; font:500 11px/1 var(--sans); color:var(--muted); border:1px solid var(--hairline); border-radius:5px; padding:3px 7px; }
+  #search { min-height:70vh; }
+  #home { margin-top:36px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-top:12px; }
+  button.tc { display:block; height:auto; text-align:left; padding:16px 18px; background:var(--surface-card); border:0; border-radius:12px; color:var(--ink); }
+  button.tc:active { background:var(--surface-strong); }
+  button.tc > span { display:block; }
+  .tc .n { font:400 26px/1.1 var(--serif); }
+  .tc .d { font-size:12px; color:var(--muted); margin-top:3px; }
+  .tc .nx { margin-top:16px; font-size:14px; line-height:1.4; color:var(--ink); }
+  .tc .nx small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
   button { font:500 14px/1 var(--sans); height:40px; padding:0 20px; border-radius:8px; border:1px solid transparent; cursor:pointer; }
   button:focus-visible, a:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
   .primary { background:var(--coral); color:#fff; }
@@ -211,7 +238,11 @@ PAGE = r"""<!doctype html>
   .pill { display:inline-block; margin:20px 0 0; padding:4px 12px; border-radius:9999px; background:var(--canvas); border:1px solid var(--hairline);
     font:500 13px/1.4 var(--sans); color:var(--ink); }
   .pill:empty { display:none; }
-  .status { margin:16px 0 0; font-size:14px; color:var(--muted); min-height:1.55em; }
+  .status { margin:12px 0 0; font-size:14px; color:var(--muted); }
+  .status:empty { display:none; }
+  #team-view { display:none; }
+  #team-title { margin:0 0 6px; }
+  #team-view > .back, #lineups > .back { margin-bottom:16px; }
   .status.ok::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--teal); }
   .status.err { color:var(--error); }
   [hidden] { display:none !important; }
@@ -230,6 +261,11 @@ PAGE = r"""<!doctype html>
   .tile { width:48px; height:52px; border-radius:8px; background:var(--surface-card); display:flex; flex-direction:column; align-items:center; justify-content:center; flex:none; }
   .tile b { font:400 21px/1 var(--serif); color:var(--ink); }
   .tile span { font:500 10px/1 var(--sans); letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin-top:3px; }
+  .up.go { cursor:pointer; transition:border-color .12s, background-color .12s; }
+  .up.go:hover { border-color:var(--muted); }
+  .up.go:active { background:var(--surface-card); }
+  .up.go:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  .up .chev { flex:none; color:var(--muted); display:flex; }
   .up .who { flex:1; min-width:0; }
   .up .who .name { color:var(--ink); font-size:16px; }
   .up .who .sub { color:var(--muted); font-size:13px; }
@@ -282,23 +318,44 @@ PAGE = r"""<!doctype html>
   .exp { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:40px; padding:0; margin-top:8px; border:0; border-radius:8px; background:var(--surface-card); color:var(--ink); font:500 14px/1 var(--sans); }
   .exp:active { background:var(--surface-strong); }
   .exp.foot { margin-top:0; border-radius:0 0 8px 8px; }
-  #result { display:none; margin-top:48px; background:var(--dark); color:var(--on-dark); border-radius:12px; padding:24px; }
-  #result .head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
-  #result h2 { margin:0; color:var(--on-dark); }
-  #result .actions { display:flex; gap:10px; flex-wrap:wrap; }
-  .on-dark { display:inline-flex; align-items:center; height:40px; padding:0 20px; border-radius:8px; background:var(--dark-elevated);
-    color:var(--on-dark); font:500 14px/1 var(--sans); text-decoration:none; }
-  footer { max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
+  #report { display:none; }
+  #report > .back { margin-bottom:16px; }
+  #report h1 { margin:0 0 6px; }
+  .report-bar { position:sticky; top:56px; z-index:4; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+    background:var(--canvas); padding:14px 0; margin-top:6px; }
+  .report-bar .status { margin:0; }
+  #report-actions { display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
+  .btn { display:inline-flex; align-items:center; height:40px; padding:0 20px; border-radius:8px; border:0; cursor:pointer; font:500 14px/1 var(--sans); text-decoration:none; }
+  .btn.primary { background:var(--coral); color:#fff; }
+  .btn.primary:active { background:var(--coral-active); }
+  .btn.gray { background:var(--surface-card); color:var(--ink); }
+  .btn.off { background:var(--hairline); color:var(--muted); pointer-events:none; }
+  #report-retry { display:none; }
+  #report-actions.failed > :not(#report-retry) { display:none !important; }
+  #report-actions.failed #report-retry { display:inline-flex; }
+  .view { background:var(--surface-strong); border-radius:12px; padding:16px; }
+  .view iframe { display:block; width:100%; height:78vh; border:0; border-radius:8px; background:#fff; }
+  .skel { display:flex; justify-content:center; padding:8px 0; }
+  .skel .page { width:min(380px, 100%); height:min(70vh, 520px); background:#fff; border-radius:4px; padding:28px 26px; box-shadow:0 0 0 1px rgba(20,20,19,.06); }
+  .skel .l { height:10px; border-radius:5px; background:var(--surface-card); margin-bottom:14px; }
+  .dots { display:inline-flex; gap:5px; margin-left:8px; vertical-align:middle; }
+  .dots i { width:6px; height:6px; border-radius:50%; background:var(--coral); display:inline-block; }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes pulse { 50% { opacity:.35; } }
+    .skel .l, .dots i { animation:pulse 1.3s ease-in-out infinite; }
+    .dots i:nth-child(2) { animation-delay:.15s; } .dots i:nth-child(3) { animation-delay:.3s; }
+  }
+  footer { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
   body.hosted #quit { display:none !important; }
   .app-only { display:none !important; }
   body.app .app-only { display:inline-flex !important; }
   body.app .web-only { display:none !important; }
-  iframe { display:block; width:100%; height:78vh; border:0; border-radius:8px; background:var(--dark-soft); }
+  @media (max-width:700px) { .landing .board { display:none; } .landing h1 { font-size:34px; } }
   @media (max-width:767px) { h1 { font-size:32px; } .card { padding:24px; } .row > div { flex:1 1 100%; } }
 </style></head>
 <body>
-  <div class="nav"><div class="in"><span class="brand">
-      <svg width="30" height="30" viewBox="100 100 824 824" role="img" aria-label="Chess rook">
+  <div class="nav" id="nav"><div class="in"><span class="brand">
+      <svg width="28" height="28" viewBox="100 100 824 824" role="img" aria-label="Chess rook">
         <rect x="100" y="100" width="824" height="824" rx="185" fill="#cc785c"/>
         <g fill="#faf9f5" transform="translate(512 505) scale(1.2) translate(-512 -505)">
           <path d="M352 250H422V300H477V250H547V300H602V250H672V360H352Z"/><polygon points="396,374 628,374 648,626 376,626"/>
@@ -310,19 +367,32 @@ PAGE = r"""<!doctype html>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
     </button></div></div>
   <main>
-    <h1>Pick a team</h1>
-    <div class="card">
-      <div class="row">
+    <section id="search">
+      <div class="landing">
+        <svg class="board" width="168" height="56" viewBox="0 0 168 56" aria-hidden="true"><g fill="#efe9de"><rect x="0" y="0" width="28" height="28"/><rect x="56" y="0" width="28" height="28"/><rect x="112" y="0" width="28" height="28"/><rect x="28" y="28" width="28" height="28"/><rect x="84" y="28" width="28" height="28"/><rect x="140" y="28" width="28" height="28"/></g></svg>
+        <h1>Know who you'll face.</h1>
         <div class="combo">
-          <label for="team">Team</label>
-          <input id="team" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" autocomplete="off"
-                 spellcheck="false" placeholder="Start typing, for example Leeds D" disabled>
+          <div class="sf">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="team" role="combobox" aria-label="Search for a team" aria-expanded="false" aria-controls="list" aria-autocomplete="list"
+                   autocomplete="off" spellcheck="false" placeholder="Loading teams&hellip;" disabled>
+            <span class="kbd" aria-hidden="true">/</span>
+          </div>
           <ul id="list" class="list" role="listbox" hidden></ul>
         </div>
+        <p class="status" id="status"></p>
       </div>
-      <p class="status" id="status">Loading teams from the league site…</p>
-    </div>
+      <div id="home" hidden>
+        <div class="cap">__HOME__ teams</div>
+        <div class="grid" id="home-grid"></div>
+      </div>
+    </section>
 
+    <section id="team-view">
+      <button class="back" id="back-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>Back to search</button>
+      <h1 id="team-title"></h1>
+      <div class="sub" id="team-comp"></div>
+      <p class="status" id="status-team"></p>
     <section id="timetable">
       <div class="hero" id="hero">
         <div>
@@ -343,9 +413,11 @@ PAGE = r"""<!doctype html>
         <button class="exp" id="results-more" hidden></button>
       </div>
     </section>
+    </section>
 
     <section id="lineups">
-      <button class="back" id="lu-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Timetable</button>
+      <button class="back" id="lu-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>Timetable</button>
+      <p class="status" id="status-lu"></p>
       <div class="lu-head">
         <div><h2 id="lu-title"></h2><div class="sub" id="lu-sub"></div></div>
         <button class="gray js-pdf" id="go2">Create PDF</button>
@@ -369,30 +441,43 @@ PAGE = r"""<!doctype html>
       </div>
     </section>
 
-    <div id="result">
-      <div class="head">
-        <h2 id="rtitle"></h2>
-        <div class="actions">
-          <a id="dl" class="on-dark web-only" download>Download PDF</a><a id="open" class="on-dark web-only" target="_blank" rel="noopener">Open in new tab</a>
-          <button id="save" class="on-dark app-only">Save PDF…</button><button id="openapp" class="on-dark app-only">Open PDF</button>
+    <section id="report">
+      <button class="back" id="report-back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg><span id="report-back-label">Timetable</span></button>
+      <h1 id="report-title"></h1>
+      <div class="sub" id="report-sub">Scouting report</div>
+      <div class="report-bar">
+        <p class="status" id="report-msg"></p>
+        <div id="report-actions">
+          <a id="dl" class="btn primary web-only" download>Download PDF</a><a id="open" class="btn gray web-only" target="_blank" rel="noopener">Open in new tab</a>
+          <button id="save" class="btn primary app-only">Save PDF</button><button id="openapp" class="btn gray app-only">Open PDF</button>
+          <button id="report-retry" class="btn primary">Try again</button>
         </div>
       </div>
-      <iframe id="pdf" title="Scouting PDF"></iframe>
-    </div>
+      <div class="view" id="viewer">
+        <div class="skel" id="skel"><div class="page"><div class="l" style="width:42%;height:16px"></div><div class="l" style="width:14%;height:4px;margin-bottom:22px"></div><div class="l"></div><div class="l"></div><div class="l"></div><div class="l" style="width:70%"></div><div class="l"></div><div class="l"></div></div></div>
+        <iframe id="pdf" title="Scouting report" hidden></iframe>
+      </div>
+    </section>
   </main>
-  <footer>Created by Todor Stanev</footer>
+  <footer><span>Created by Todor Stanev</span><span>Data from the league's own site</span></footer>
 <script>
 const T = "__TOKEN__";
 const HOSTED = __HOSTED__;  // true when served from the web (Vercel) instead of from your own computer
 if (HOSTED) document.body.classList.add("hosted");
 const $ = (id) => document.getElementById(id);
-let all = [], shown = [], active = -1, chosen = null;
+const HOME = "__HOME__";  // your club: its teams are shown first
+let all = [], shown = [], active = -1, chosen = null, tt = null;
 
 function markApp() { document.body.classList.add("app"); }
 if (window.pywebview) markApp();
 addEventListener("pywebviewready", markApp);
 
-function status(msg, kind) { const s = $("status"); s.textContent = msg; s.className = "status" + (kind ? " " + kind : ""); }
+let view = "search";
+function status(msg, kind) {  // the message sits under the back button of whichever screen is showing
+  document.querySelectorAll(".status").forEach((x) => { x.textContent = ""; x.className = "status"; });
+  const s = $(view === "search" ? "status" : view === "lineups" ? "status-lu" : view === "report" ? "report-msg" : "status-team");
+  s.textContent = msg || ""; s.className = "status" + (kind ? " " + kind : "");
+}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
 async function get(path, params) {
@@ -417,17 +502,36 @@ function matches() {
   if (byName.length) return byName;
   return all.filter((t) => words.every((w) => hasWord(t.team + " " + t.competition, w)));  // e.g. "division 3"
 }
+function highlight(text, words) {  // the part you typed, in bold
+  const low = text.toLowerCase(), spans = [];
+  words.forEach((w) => {
+    const m = new RegExp("(^|\\s)" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).exec(low);
+    const i = m ? m.index + m[1].length : (w.length >= 3 ? low.indexOf(w) : -1);
+    if (i >= 0) spans.push([i, i + w.length]);
+  });
+  spans.sort((a, b) => a[0] - b[0]);
+  const out = document.createDocumentFragment(); let pos = 0;
+  spans.forEach(([a, b]) => {
+    if (b <= pos) return;
+    a = Math.max(a, pos);
+    out.append(document.createTextNode(text.slice(pos, a)), el("b", "", text.slice(a, b))); pos = b;
+  });
+  out.append(document.createTextNode(text.slice(pos)));
+  return out;
+}
 function renderList() {
   const list = $("list"); list.replaceChildren();
+  const words = $("team").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   shown = matches();
   if (!shown.length) { list.append(el("li", "none", "No team matches that.")); active = -1; return; }
   if (active < 0 || active >= shown.length) active = 0;
   let group = null;
   shown.forEach((t, i) => {
-    if (t.group !== group) { group = t.group; list.append(el("li", "grp", group === "__HOME__" ? "Your club" : group)); }
+    if (t.group !== group) { group = t.group; list.append(el("li", "grp", group === HOME ? HOME + " teams" : group)); }
     const li = el("li"); li.id = "opt-" + i; li.setAttribute("role", "option");
     li.setAttribute("aria-selected", i === active ? "true" : "false");
-    li.append(el("span", "", t.team), el("span", "comp", t.competition));
+    const nm = el("span"); nm.append(highlight(t.team, words));
+    li.append(nm, el("span", "comp", t.next_opp ? t.next_when + " \u00b7 v " + t.next_opp : "Season finished"));
     li.addEventListener("mousedown", (e) => { e.preventDefault(); choose(t); });
     list.append(li);
   });
@@ -439,23 +543,32 @@ function closeList() { $("list").hidden = true; $("team").setAttribute("aria-exp
 
 $("team").addEventListener("focus", () => { if (all.length) openList(); });
 $("team").addEventListener("blur", closeList);
-$("team").addEventListener("input", () => {
-  if (chosen && $("team").value !== chosen.team) { chosen = null; $("timetable").style.display = "none"; $("lineups").style.display = "none"; $("result").style.display = "none"; }
-  active = 0; openList();
-});
+$("team").addEventListener("input", () => { active = 0; openList(); });
 $("team").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") { e.preventDefault(); if ($("list").hidden) openList(); else { active = Math.min(active + 1, shown.length - 1); renderList(); } }
   else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); renderList(); }
-  else if (e.key === "Enter") { if (!$("list").hidden && shown[active]) { e.preventDefault(); choose(shown[active]); } else if (chosen) makePdf(); }
+  else if (e.key === "Enter") { if (!$("list").hidden && shown[active]) { e.preventDefault(); choose(shown[active]); } }
   else if (e.key === "Escape") closeList();
 });
 
 async function choose(t) {
-  chosen = t; $("team").value = t.team; closeList();
-  $("result").style.display = "none"; $("lineups").style.display = "none";
-  $("timetable").dataset.ready = ""; $("lineups").dataset.ready = ""; lu = null;
+  chosen = t; closeList(); lu = null;
+  $("team").value = t.team;
+  resetReport(); $("timetable").style.display = "none";
+  $("timetable").dataset.ready = ""; $("lineups").dataset.ready = "";
+  $("team-title").textContent = t.team; $("team-comp").textContent = t.competition;
+  showView("team");
   await loadTimetable(t);
 }
+function backToSearch() {
+  chosen = null; lu = null;
+  resetReport();
+  $("timetable").style.display = "none"; $("timetable").dataset.ready = ""; $("lineups").dataset.ready = "";
+  $("team").value = "";
+  showView("search"); status("");
+  $("team").focus();
+}
+$("back-search").onclick = backToSearch;
 
 /* ---- timetable ---- */
 const SHOW_COMING = 3, SHOW_RESULTS = 4;
@@ -469,6 +582,14 @@ function buildComing(x) {
   const sub = [x.weekday, x.time].filter(Boolean).join(", ") + (x.days_until != null ? " \u00b7 " + when(x.days_until) : "");
   who.append(el("div", "sub", sub));
   li.append(tile, who, el("span", "tag", x.venue));
+  if (x.iso && !x.tbc) {  // tap a future match to see who they are likely to field
+    li.classList.add("go"); li.tabIndex = 0; li.setAttribute("role", "button");
+    li.setAttribute("aria-label", "Line-ups for " + x.opponent + ", " + x.date);
+    const c = el("span", "chev"); c.append(chevron(false)); c.firstChild.style.transform = "rotate(-90deg)";
+    li.append(c);
+    li.onclick = () => openLineups(x.opponent);
+    li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openLineups(x.opponent); } };
+  }
   return li;
 }
 function buildResult(x) {
@@ -501,6 +622,7 @@ function fillList(listId, moreId, items, limit, build, noun) {
   wireMore($(moreId), list, items.length - limit, noun);
 }
 function renderTimetable(data) {
+  tt = data;
   const n = data.next;
   if (n) {
     $("hero-cap").textContent = "Next match";
@@ -524,7 +646,7 @@ async function loadTimetable(t) {
     const data = await (await get("/api/timetable", { team: t.team, competition: t.competition })).json();
     if (!chosen || chosen.team !== t.team) return;  // they picked something else meanwhile
     renderTimetable(data);
-    status(data.next ? "Press Create PDF for the scouting report." : "That team has no matches left this season.", "ok");
+    status(data.next ? "" : "That team has no matches left this season.");
   } catch (e) { status("Could not load the timetable: " + e.message, "err"); }
 }
 
@@ -534,9 +656,12 @@ const PLACEHOLDER = { "New Player": "Unknown new player", "Default": "Board left
 let lu = null, luIdx = 0, luBoard = 0;
 function who(p) { return PLACEHOLDER[p] || p; }
 function surname(p) { return PLACEHOLDER[p] ? p.toLowerCase() : p; }
-function showView(name) {
-  $("timetable").style.display = name === "timetable" ? "block" : "none";
+function showView(name) {  // "search", "team" (timetable), "lineups" or "report"
+  view = name === "team" ? "timetable" : name;
+  $("search").style.display = name === "search" ? "block" : "none";
+  $("team-view").style.display = name === "team" ? "block" : "none";
   $("lineups").style.display = name === "lineups" ? "block" : "none";
+  $("report").style.display = name === "report" ? "block" : "none";
   window.scrollTo({ top: 0 });
 }
 function renderLineups() {
@@ -600,31 +725,64 @@ function renderLineups() {
   wireMore($("lu-more-history"), hist, o.history.length - LU_HISTORY, "earlier line-ups");
   $("lineups").dataset.ready = "1";
 }
-async function openLineups() {
+async function openLineups(opponent) {
   const t = chosen; if (!t) return;
+  if (typeof opponent !== "string") opponent = null;  // called straight from the Line Ups button: start with the next match
   status("Loading line-ups\u2026");
   try {
     if (!lu || lu.team !== t.team) lu = await (await get("/api/lineups", { team: t.team, competition: t.competition })).json();
     if (!chosen || chosen.team !== t.team) return;
-    luIdx = 0; luBoard = 0; renderLineups(); showView("lineups"); status("");
+    luIdx = Math.max(0, lu.opponents.findIndex((o) => o.opponent === opponent)); luBoard = 0;
+    renderLineups(); showView("lineups"); status("");
   } catch (e) { status("Could not load the line-ups: " + e.message, "err"); }
 }
-$("lineups-btn").onclick = openLineups;
-$("lu-back").onclick = () => showView("timetable");
+$("lineups-btn").onclick = () => openLineups();
+$("lu-back").onclick = () => { showView("team"); status(""); };
 
-/* ---- the PDF ---- */
+/* ---- the report (PDF) screen ---- */
+let report = { team: null, ready: false, from: "team" };
+function dots() { const d = el("span", "dots"); d.append(el("i"), el("i"), el("i")); return d; }
+function resetReport() {
+  report = { team: null, ready: false, from: "team" };
+  $("report").dataset.ready = ""; $("pdf").removeAttribute("src"); $("pdf").hidden = true; $("skel").hidden = false;
+}
+function actions(state) {  // "off" while building, "on" when ready, "failed" when it couldn't be built
+  const box = $("report-actions");
+  box.classList.toggle("failed", state === "failed");
+  box.querySelectorAll(".btn").forEach((b) => b.classList.toggle("off", state === "off"));
+}
 async function makePdf() {
   const t = chosen; if (!t) return;
-  document.querySelectorAll(".js-pdf").forEach((b) => { b.disabled = true; }); status("Reading line-ups and building the PDF…");
+  report.from = view === "lineups" ? "lineups" : "team";
+  $("report-back-label").textContent = report.from === "lineups" ? "Line Ups" : "Timetable";
+  $("report-title").textContent = t.team;
+  showView("report");
+  if (report.team === t.team && report.ready) return;  // already built: show it straight away
+  report.team = t.team; report.ready = false;
+  await buildReport(t);
+}
+async function buildReport(t) {
+  const pages = tt ? 1 + new Set([tt.next].concat(tt.upcoming).filter(Boolean).map((x) => x.opponent)).size : 0;
+  $("report-sub").textContent = "Scouting report"; $("report").dataset.ready = "";
+  actions("off"); $("viewer").hidden = false; $("pdf").hidden = true; $("pdf").removeAttribute("src"); $("skel").hidden = false;
+  status("Building the report"); $("report-msg").append(dots());
   try {
     await get("/api/pdf", { team: t.team, competition: t.competition });  // builds it, and reports any problem
+    if (!chosen || chosen.team !== t.team) return;
     const link = "/api/pdf?" + new URLSearchParams({ team: t.team, competition: t.competition, t: T });
+    const show = () => { $("skel").hidden = true; $("pdf").hidden = false; };
+    $("pdf").onload = show; setTimeout(show, 2500);
     $("pdf").src = link; $("open").href = link; $("dl").href = link + "&download=1";
-    $("rtitle").textContent = t.team; $("result").style.display = "block"; status("Done.", "ok");
-    $("result").scrollIntoView({ behavior: "smooth", block: "start" });
-  } catch (e) { status("Could not create the PDF: " + e.message, "err"); }
-  finally { document.querySelectorAll(".js-pdf").forEach((b) => { b.disabled = !chosen; }); }
+    report.ready = true; $("report").dataset.ready = "1";
+    $("report-sub").textContent = "Scouting report" + (pages ? " \u00b7 " + pages + " pages" : "");
+    status(""); actions("on");
+  } catch (e) {
+    $("viewer").hidden = true; actions("failed");
+    status("Could not build the report: " + e.message, "err");
+  }
 }
+$("report-retry").onclick = () => { if (chosen) { report.ready = false; buildReport(chosen); } };
+$("report-back").onclick = () => { showView(report.from); status(""); };
 $("save").onclick = async () => {
   if (!chosen) return;
   try {
@@ -643,13 +801,30 @@ $("quit").onclick = async () => { try { await get("/api/quit", {}); } catch (e) 
 /* used by the app's self-test */
 window.selectTeamByName = (name) => { const t = all.find((x) => x.team === name); if (t) choose(t); return !!t; };
 
+function renderHome() {  // one card for each of your club's teams
+  const mine = all.filter((t) => t.group === HOME), grid = $("home-grid");
+  grid.replaceChildren(); $("home").hidden = !mine.length;
+  mine.forEach((t) => {
+    const b = el("button", "tc"), nx = el("span", "nx");
+    if (t.next_opp) nx.append(document.createTextNode(t.next_opp), el("small", "", t.next_when + " \u00b7 " + t.next_venue));
+    else nx.append(document.createTextNode("Season finished"));
+    b.append(el("span", "n", t.team), el("span", "d", t.competition.replace(/^League /, "")), nx);
+    b.onclick = () => choose(t);
+    grid.append(b);
+  });
+}
+addEventListener("scroll", () => $("nav").classList.toggle("scrolled", scrollY > 4), { passive: true });
+addEventListener("keydown", (e) => {  // "/" jumps to the search, as on most sites
+  if (e.key === "/" && view === "search" && document.activeElement !== $("team") && !$("team").disabled) { e.preventDefault(); $("team").focus(); }
+});
+
 async function start() {
   try {
     const data = await (await get("/api/teams", {})).json();
     all = data.teams;
     $("team").disabled = false;
-    status(all.length + " teams found. Start typing a team name, or click the box to see them all.");
-  } catch (e) { status("Could not load teams: " + e.message, "err"); }
+    $("team").placeholder = "Search any team, for example Leeds D"; renderHome();
+  } catch (e) { $("team").placeholder = "Couldn't load teams"; status("Could not load teams: " + e.message, "err"); }
 }
 if (!HOSTED) {  // tell the local app we're still here, and when the tab closes
   setInterval(() => get("/api/ping", {}).catch(() => {}), 5000);
@@ -805,10 +980,10 @@ def run_window(webview, selftest=None):
             return js(code)
 
         status = lambda: js("document.getElementById('status').textContent")
-        if "found" not in (wait_for("document.getElementById('status').textContent", lambda v: "found" in (v or "")) or ""):
+        n_teams = wait_for("document.getElementById('team').disabled === false", lambda v: v is True)
+        if n_teams is not True:
             outcome["msg"] = f"teams did not load: {status()!r}"
             return win.destroy()
-        n_teams = js("document.getElementById('team').disabled === false")
         picked = js("selectTeamByName('Leeds D')")
         ready = wait_for("document.getElementById('timetable').dataset.ready", lambda v: bool(v))
         rows = js("document.querySelectorAll('#coming-list li, #results-list li').length") if ready else 0
@@ -819,15 +994,24 @@ def run_window(webview, selftest=None):
         boards = js("document.querySelectorAll('#lu-boards .bc').length") if lready else 0
         alts = js("(() => { document.querySelectorAll('#lu-boards .bc')[2].click(); return document.querySelectorAll('#lu-alts .alt').length })()") if lready else 0
         js("document.getElementById('lu-back').click()")
+        js("document.getElementById('back-search').click()")
+        back = js("getComputedStyle(document.getElementById('search')).display !== 'none' && getComputedStyle(document.getElementById('team-view')).display === 'none'")
+        cards = js("document.querySelectorAll('#home-grid .tc').length")
+        js("document.querySelectorAll('#home-grid .tc')[3].click()")
+        card_open = wait_for("document.getElementById('team-title').textContent", lambda v: v == "Leeds D")
+        js("document.getElementById('back-search').click()")
         typed = js("(() => { const i = document.getElementById('team'); i.value = 'alw'; i.dispatchEvent(new Event('input')); return document.querySelectorAll('#list li[role=option]').length })()")
         js("selectTeamByName('Leeds D')")
         js("document.getElementById('go').click()")
-        wait_for("document.getElementById('status').textContent", lambda v: v == "Done.")
-        done, shown = status(), js("getComputedStyle(document.getElementById('result')).display")
+        built = wait_for("document.getElementById('report').dataset.ready", lambda v: bool(v))
+        shown = js("getComputedStyle(document.getElementById('report')).display")
+        pages = js("document.getElementById('report-sub').textContent")
+        js("document.getElementById('report-back').click()")
+        back_to = js("getComputedStyle(document.getElementById('team-view')).display")
         in_app = js("document.body.classList.contains('app')")
-        outcome.update(ok=bool(n_teams and picked and rows and typed and boards and alts and expanded == 8 and done == "Done." and shown == "block"),
-                       msg=f"teams_ready={n_teams!r} picked={picked!r} timetable_rows={rows!r} next={hero!r} show_more_expands_to={expanded!r} lineup_boards={boards!r} board3_options={alts!r} suggestions_for_alw={typed!r} "
-                           f"status={done!r} result={shown!r} app_mode={in_app!r}")
+        outcome.update(ok=bool(n_teams and picked and rows and typed and boards and alts and back and cards == 4 and card_open == "Leeds D" and expanded == 8 and built and shown == "block" and "pages" in (pages or "") and back_to == "block"),
+                       msg=f"teams_ready={n_teams!r} picked={picked!r} timetable_rows={rows!r} next={hero!r} show_more_expands_to={expanded!r} lineup_boards={boards!r} board3_options={alts!r} back_to_search={back!r} leeds_cards={cards!r} card_opens={card_open!r} suggestions_for_alw={typed!r} "
+                           f"report={shown!r} sub={pages!r} back_to_team={back_to!r} app_mode={in_app!r}")
         win.destroy()
 
     webview.start(selftest_job if selftest else None, (window,) if selftest else None)
