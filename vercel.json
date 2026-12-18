@@ -4,7 +4,7 @@
   "functions": {
     "api/*.py": {
       "maxDuration": 30,
-      "includeFiles": "{app.py,lms_scout.py,webapi.py}"
+      "includeFiles": "{scout_app.py,lms_scout.py,webapi.py}"
     }
   }
 }

@@ -26,7 +26,7 @@ jobs:
 
       - name: Build Windows .exe
         if: runner.os == 'Windows'
-        run: pyinstaller --noconfirm --clean --windowed --onefile --icon assets/icon.ico --name "Chess Scouting" app.py
+        run: pyinstaller --noconfirm --clean --windowed --onefile --icon assets/icon.ico --name "Chess Scouting" scout_app.py
       - name: Name the Windows download
         if: runner.os == 'Windows'
         shell: bash
@@ -38,7 +38,7 @@ jobs:
       - name: Build Mac app
         if: runner.os == 'macOS'
         run: |
-          pyinstaller --noconfirm --clean --windowed --name "Chess Scouting" --icon assets/icon.icns --osx-bundle-identifier org.chessteam.scouting app.py
+          pyinstaller --noconfirm --clean --windowed --name "Chess Scouting" --icon assets/icon.icns --osx-bundle-identifier org.chessteam.scouting scout_app.py
           ditto -c -k --keepParent "dist/Chess Scouting.app" "dist/Chess-Scouting-Mac.zip"
 
       - name: Self-test Windows app (opens its window, loads teams, makes a PDF)

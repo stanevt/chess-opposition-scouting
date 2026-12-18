@@ -1,13 +1,13 @@
 """Request handling for the hosted (Vercel) version: one small function per data call.
 
 Each file in api/ exposes `handler = make_handler("<kind>")`, which Vercel runs for /api/<kind>.
-It reuses the same code as the desktop app (app.py and lms_scout.py).
+It reuses the same code as the desktop app (scout_app.py and lms_scout.py).
 """
 import json
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
-import app
+import scout_app as app
 import lms_scout as core
 
 # Vercel's CDN keeps each answer for 10 minutes, so the league site is not asked again on every click.

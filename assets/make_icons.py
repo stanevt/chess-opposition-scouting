@@ -33,7 +33,7 @@ for s, data in zip(sizes, images):
     offset += len(data)
 (here / "icon.ico").write_bytes(header + entries + b"".join(images))
 
-# Browser-tab icon, embedded in app.py
+# Browser-tab icon, embedded in scout_app.py
 (here / "favicon.b64").write_text(base64.b64encode(png(64)).decode())
 
 # Mac .icns via an iconset

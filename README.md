@@ -38,7 +38,7 @@ If a window can't open, the app opens the same page in your web browser instead.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt     # on Windows: .venv\Scripts\pip
-.venv/bin/python app.py
+.venv/bin/python scout_app.py
 ```
 
 Add `--browser` to open it in your web browser instead of a window.
@@ -138,7 +138,7 @@ Unregister-ScheduledTask -TaskName "Chess opposition scouting" -Confirm:$false
 
 ```bash
 .venv/bin/pip install -r requirements-build.txt
-.venv/bin/pyinstaller --noconfirm --windowed --icon assets/icon.icns --name "Chess Scouting" app.py
+.venv/bin/pyinstaller --noconfirm --windowed --icon assets/icon.icns --name "Chess Scouting" scout_app.py
 ```
 
 The app is created in `dist/`.
@@ -165,7 +165,7 @@ choose Build apps, then Run workflow, and download the results when it finishes.
 | File | What it is |
 |---|---|
 | `lms_scout.py` | Reads the league data, works out the probabilities, builds the PDFs. Also the command-line script. |
-| `app.py` | The app: a small window that uses `lms_scout.py`. |
+| `scout_app.py` | The app: a small window that uses `lms_scout.py`. |
 | `requirements.txt` | What to install to run it. |
 | `requirements-build.txt` | Extra, only for building the apps. |
 | `assets/` | The app icon. |

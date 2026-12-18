@@ -5,7 +5,7 @@ Opens a small window where you pick a team (suggestions come from the league's o
 full timetable, and get its scouting PDF. The window shows a page served from your own computer
 (nothing is sent anywhere except the league website). Close the window to stop the app.
 
-If the window library is missing, or you run `python app.py --browser`, the same page opens in your
+If the window library is missing, or you run `python scout_app.py --browser`, the same page opens in your
 web browser instead; close the tab (or press Quit) to stop the app.
 """
 import datetime as dt
