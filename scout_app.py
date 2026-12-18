@@ -239,7 +239,13 @@ PAGE = r"""<!doctype html>
   .nav { position:sticky; top:0; z-index:10; height:56px; background:var(--canvas); border-bottom:1px solid transparent; }
   .nav.scrolled { border-bottom-color:var(--hairline); }
   .nav .in { max-width:960px; height:100%; margin:0 auto; padding:0 24px; display:flex; align-items:center; justify-content:space-between; }
-  .brand { display:flex; align-items:center; gap:10px; color:var(--ink); }
+  .nav-left { display:flex; align-items:center; gap:16px; min-width:0; }
+  button.brand { display:flex; align-items:center; gap:10px; color:var(--ink); height:auto; padding:0; border:0; background:none; cursor:pointer; flex:none; }
+  /* each screen's own back button lives in the navbar (#nav-back), so it stays in reach while scrolling */
+  #team-view > .back, #lineups > .back, #player > .back, #report > .back { display:none; }
+  #nav-back { flex:none; max-width:min(260px, 50vw); }
+  #nav-back-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media (max-width:520px) { body.deep .brand .word { display:none; } }
   .brand svg { display:block; flex:none; }
   .brand .word { font:400 20px/1 var(--serif); letter-spacing:-0.2px; }
   button.icon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border-radius:50%;
@@ -454,15 +460,16 @@ PAGE = r"""<!doctype html>
   @media (max-width:767px) { h1 { font-size:32px; } .card { padding:24px; } .row > div { flex:1 1 100%; } }
 </style></head>
 <body>
-  <div class="nav" id="nav"><div class="in"><span class="brand">
-      <svg width="28" height="28" viewBox="100 100 824 824" role="img" aria-label="Chess rook">
+  <div class="nav" id="nav"><div class="in"><div class="nav-left"><button type="button" class="brand" id="home-link" title="Home" aria-label="Opposition scouting, home">
+      <svg width="28" height="28" viewBox="100 100 824 824" aria-hidden="true">
         <rect x="100" y="100" width="824" height="824" rx="185" fill="#cc785c"/>
         <g fill="#faf9f5" transform="translate(512 505) scale(1.2) translate(-512 -505)">
           <path d="M352 250H422V300H477V250H547V300H602V250H672V360H352Z"/><polygon points="396,374 628,374 648,626 376,626"/>
           <rect x="348" y="638" width="328" height="48" rx="12"/><rect x="316" y="698" width="392" height="62" rx="18"/>
         </g>
       </svg>
-      <span class="word">Opposition scouting</span></span>
+      <span class="word">Opposition scouting</span></button>
+      <button type="button" class="back" id="nav-back" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg><span id="nav-back-label"></span></button></div>
     <button id="quit" class="icon web-only" title="Quit" aria-label="Quit">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>
     </button></div></div>
@@ -690,6 +697,11 @@ function backToSearch() {
   $("team").focus();
 }
 $("back-search").onclick = backToSearch;
+$("home-link").onclick = () => { if (view !== "search") backToSearch(); };
+$("nav-back").onclick = () => {  // does what the current screen's own back button does
+  const id = { timetable: "back-search", lineups: "lu-back", player: "pl-back", report: "report-back" }[view];
+  if (id) $(id).click();
+};
 
 /* ---- timetable ---- */
 const SHOW_COMING = 3, SHOW_RESULTS = 4;
@@ -784,6 +796,9 @@ function showView(name) {  // "search", "team" (timetable), "lineups", "player" 
   $("lineups").style.display = name === "lineups" ? "block" : "none";
   $("report").style.display = name === "report" ? "block" : "none";
   $("player").style.display = name === "player" ? "block" : "none";
+  const back = $({ team: "back-search", lineups: "lu-back", player: "pl-back", report: "report-back" }[name]);
+  $("nav-back").hidden = !back; $("nav-back-label").textContent = back ? back.textContent.trim() : "";
+  document.body.classList.toggle("deep", !!back);
   window.scrollTo({ top: 0 });
 }
 function renderLineups() {
