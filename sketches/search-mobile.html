@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opposition scouting – mobile search options</title>
+<!-- A design sketch only: made-up teams, nothing here is wired to the app.
+     Each phone shows what is left of the screen once the iPhone keyboard and Safari's address field are up.
+     The grey blocks at the bottom are the keyboard and the address field. -->
+<style>
+  :root {
+    --canvas:#faf9f5; --surface-card:#efe9de; --surface-strong:#e8e0d2; --dark:#181715;
+    --ink:#141413; --body:#3d3d3a; --muted:#6c6a64; --hairline:#e6dfd8; --coral:#cc785c; --coral-active:#a9583e;
+    --serif:"Copernicus","Tiempos Headline",Georgia,"Times New Roman",serif;
+    --sans:"StyreneB",-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --kb:258px; --bar:46px; --idlebar:78px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#e9e5dc; color:var(--body); font:400 15px/1.5 var(--sans); }
+  header { max-width:1500px; margin:0 auto; padding:32px 32px 8px; }
+  header h1 { margin:0 0 6px; color:var(--ink); font:400 34px/1.1 var(--serif); }
+  header p { margin:0 0 6px; color:var(--muted); max-width:760px; }
+  header p b { color:var(--ink); font-weight:600; }
+  .wrap { max-width:1500px; margin:0 auto; padding:16px 32px 56px; display:flex; flex-wrap:wrap; gap:40px 36px; align-items:flex-start; }
+  .opt { width:320px; }
+  .opt.pair { width:auto; }
+  .opt h2 { margin:0 0 4px; color:var(--ink); font:400 22px/1.2 var(--serif); }
+  .opt h2 b { color:var(--coral); font-weight:400; margin-right:6px; }
+  .opt p.d { margin:0 0 14px; color:var(--muted); font-size:14px; max-width:320px; min-height:84px; }
+  .opt.pair p.d { max-width:680px; min-height:0; }
+  .phones { display:flex; gap:28px; }
+  .tag { margin:12px 0 0; font:500 11px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .pros { margin:8px 0 0; padding:0 0 0 18px; font-size:13px; color:var(--muted); max-width:320px; }
+  .pros li { margin:2px 0; }
+
+  /* a phone: .vv is the part of the screen you can actually see */
+  .phone { position:relative; width:320px; height:640px; border-radius:30px; background:var(--canvas); overflow:hidden; flex:none;
+    box-shadow:0 0 0 8px #1d1c1a, 0 20px 40px rgba(0,0,0,.18); }
+  .vv { position:absolute; left:0; right:0; top:0; bottom:0; overflow:hidden; }
+  .phone.typing .vv { bottom:calc(var(--kb) + var(--bar)); }
+  .scr { position:absolute; inset:0; overflow-y:auto; scrollbar-width:none; }
+  .scr::-webkit-scrollbar { display:none; }
+  .status { height:44px; flex:none; }
+
+  /* Safari chrome and keyboard */
+  .addr { position:absolute; left:0; right:0; bottom:var(--kb); height:var(--bar); background:rgba(232,232,236,.97); border-top:1px solid #d3d3d8;
+    display:none; align-items:center; justify-content:center; padding:0 14px; }
+  .addr span { flex:1; text-align:center; height:32px; line-height:32px; border-radius:10px; background:#fff; font-size:13px; color:#555; }
+  .phone.typing .addr { display:flex; }
+  .kb { position:absolute; left:0; right:0; bottom:0; height:var(--kb); background:#d1d3d9; display:none; padding:10px 4px; }
+  .phone.typing .kb { display:block; }
+  .keys { display:grid; gap:8px; }
+  .keys div { display:flex; gap:5px; justify-content:center; }
+  .keys i { width:27px; height:38px; border-radius:5px; background:#fff; font:400 16px/38px var(--sans); text-align:center; font-style:normal; color:#222; box-shadow:0 1px 0 #8e9096; }
+  .keys i.w { width:40px; background:#adb0b8; }
+  .keys i.sp { width:150px; }
+  .keys i.go { width:68px; background:#adb0b8; font-size:13px; }
+  .idlebar { position:absolute; left:10px; right:10px; bottom:10px; height:54px; border-radius:27px; background:rgba(238,238,242,.94);
+    box-shadow:0 2px 14px rgba(0,0,0,.18); display:flex; align-items:center; justify-content:center; font-size:13px; color:#555; }
+  .phone.typing .idlebar { display:none; }
+
+  /* the app, as it is today */
+  .nav { height:52px; padding:0 16px; display:flex; align-items:center; justify-content:space-between; background:var(--canvas); border-bottom:1px solid var(--hairline); flex:none; }
+  .logo { width:28px; height:28px; border-radius:8px; background:var(--coral); }
+  .quit { width:32px; height:32px; border-radius:50%; border:1px solid var(--hairline); }
+  main { padding:12px 18px 110px; }
+  h1 { font:400 32px/1.1 var(--serif); letter-spacing:-1px; color:var(--ink); margin:14px 0 18px; }
+  .sf { display:flex; align-items:center; gap:10px; height:52px; padding:0 16px; background:#fff; border:1px solid var(--hairline); border-radius:14px;
+    box-shadow:0 1px 0 rgba(20,20,19,.04), 0 6px 18px rgba(20,20,19,.06); color:var(--muted); font:400 17px/1 var(--sans); }
+  .sf.on { border-color:var(--ink); color:var(--ink); }
+  .sf svg { flex:none; color:var(--muted); }
+  .sf .q { flex:1; }
+  .sf .caret { display:inline-block; width:1.5px; height:20px; background:var(--coral); vertical-align:-4px; margin-left:1px; }
+  .cap { font:500 11px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .tc { background:var(--surface-card); border-radius:12px; padding:12px 14px; color:var(--ink); }
+  .tc .n { font:400 22px/1.1 var(--serif); display:block; }
+  .tc .s { font-size:12px; color:var(--muted); display:block; margin-top:4px; }
+  #home { margin-top:26px; }
+
+  /* today's dropdown */
+  .combo { position:relative; }
+  ul.list { position:absolute; z-index:5; left:0; right:0; top:100%; margin:8px 0 0; padding:8px; list-style:none; background:#fff;
+    border:1px solid var(--hairline); border-radius:14px; max-height:360px; overflow:hidden; box-shadow:0 8px 24px rgba(20,20,19,.10); }
+  ul.list li { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:10px 10px; border-radius:9px; color:var(--ink); font-size:16px; }
+  ul.list li .comp { color:var(--muted); font-size:12px; white-space:nowrap; }
+  ul.list li.grp { padding:8px 10px 2px; font:500 11px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  ul.list li.sel { background:var(--surface-card); }
+  li b { font-weight:600; }
+
+  /* option A: full-screen search sheet */
+  .sheet { position:absolute; inset:0; background:var(--canvas); display:flex; flex-direction:column; }
+  .sheet .top { display:flex; align-items:center; gap:10px; padding:10px 12px 10px 14px; border-bottom:1px solid var(--hairline); flex:none; }
+  .sheet .top .sf { flex:1; height:44px; padding:0 12px; font-size:16px; box-shadow:none; border-radius:12px; }
+  .sheet .top .cancel { font:500 15px/1 var(--sans); color:var(--coral-active); padding:10px 2px; }
+  .sheet .res { flex:1; overflow-y:auto; scrollbar-width:none; padding:0 0 12px; }
+  .sheet .res::-webkit-scrollbar { display:none; }
+  .gh { position:sticky; top:0; background:var(--canvas); padding:14px 16px 6px; font:500 11px/1.4 var(--sans); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); }
+  .r { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:56px; padding:8px 16px; border-bottom:1px solid var(--surface-card); }
+  .r .n { color:var(--ink); font-size:17px; line-height:1.25; display:block; }
+  .r .m { color:var(--muted); font-size:13px; display:block; margin-top:1px; }
+  .r .go { color:#b9b3a6; flex:none; }
+  .r.sel { background:var(--surface-card); }
+  .count { padding:10px 16px; font-size:12px; color:var(--muted); }
+
+  /* option B: results in the page, search pinned under the nav */
+  .pin { position:sticky; top:0; z-index:3; background:var(--canvas); padding:10px 14px 10px; border-bottom:1px solid var(--hairline); }
+  .pin .sf { height:46px; font-size:16px; box-shadow:none; }
+
+  /* option C: browse first */
+  .chips { display:flex; gap:8px; overflow-x:auto; padding:2px 18px 12px; scrollbar-width:none; margin:0 -18px; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; height:36px; padding:0 14px; border-radius:18px; border:1px solid var(--hairline); background:#fff; color:var(--ink); font:500 14px/34px var(--sans); }
+  .chip.on { background:var(--ink); border-color:var(--ink); color:#fff; }
+  .mini { height:44px; padding:0 14px; font-size:16px; box-shadow:none; border-radius:12px; }
+  .tabs { margin:14px 0 0; }
+</style></head>
+<body>
+<header>
+  <h1>Search on a phone</h1>
+  <p>Today the list drops down under the search box. On an iPhone the keyboard takes about 40% of the screen and Safari's address field sits on top of it, so only two or three teams are visible and the rest is hidden behind them. The phones below show what is left of the screen once both are up.</p>
+  <p><b>My pick: A, with the idea from C as its empty state</b> &ndash; tap the search box, a full-screen sheet opens with the field pinned at the top, and before you type it already shows your club's teams and the divisions to browse. B is the smallest change if you want to keep it simple.</p>
+</header>
+
+<div class="wrap">
+
+  <!-- TODAY -->
+  <div class="opt">
+    <h2>Today</h2>
+    <p class="d">The dropdown is a floating box under the field. It has its own 360px height, so it runs under the keyboard and the address field, and it can't be scrolled to the bottom.</p>
+    <div class="phone typing">
+      <div class="vv"><div class="scr">
+        <div class="status"></div>
+        <div class="nav"><div class="logo"></div><div class="quit"></div></div>
+        <main>
+          <h1>Know who you'll face.</h1>
+          <div class="combo">
+            <div class="sf on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">le<i class="caret"></i></span></div>
+            <ul class="list">
+              <li class="grp">Leeds teams</li>
+              <li class="sel"><span><b>Le</b>eds A</span><span class="comp">Tue · v Otley B</span></li>
+              <li><span><b>Le</b>eds B</span><span class="comp">Tue · v Roundhay A</span></li>
+              <li><span><b>Le</b>eds C</span><span class="comp">Wed · v Pudsey C</span></li>
+              <li><span><b>Le</b>eds D</span><span class="comp">Wed · v Garforth A</span></li>
+              <li class="grp">Division 3</li>
+              <li><span>Bradford <b>Le</b>ft A</span><span class="comp">Season finished</span></li>
+              <li><span>Otley <b>Le</b>vel B</span><span class="comp">Mon · v Leeds E</span></li>
+              <li><span>Harrogate <b>Le</b>ft C</span><span class="comp">Tue · v Ilkley A</span></li>
+            </ul>
+          </div>
+        </main>
+      </div></div>
+      <div class="addr"><span>🔒 chess-opposition-scouting.vercel.app</span></div>
+      <div class="kb"><div class="keys" data-keys></div></div>
+    </div>
+    <p class="tag">Typing &ldquo;le&rdquo;</p>
+    <ul class="pros"><li>3 of 8 matches visible, the rest is under the keyboard</li><li>The headline and nav use up the space above (after Safari has scrolled the page up to show the field)</li></ul>
+  </div>
+
+  <!-- OPTION A -->
+  <div class="opt pair">
+    <h2><b>A</b>Full-screen search sheet</h2>
+    <p class="d">Tapping the field opens a sheet that is exactly as tall as the space above the keyboard. The field stays pinned at the top, the results scroll inside the sheet, and Cancel closes it. Before you type it shows your club's teams and a way into each division, so you can pick without typing at all.</p>
+    <div class="phones">
+      <div>
+        <div class="phone">
+          <div class="vv"><div class="scr">
+            <div class="status"></div>
+            <div class="nav"><div class="logo"></div><div class="quit"></div></div>
+            <main>
+              <h1>Know who you'll face.</h1>
+              <div class="sf"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">Search for a team</span></div>
+              <div id="home">
+                <div class="cap">Leeds teams</div>
+                <div class="grid">
+                  <div class="tc"><span class="n">Leeds A</span><span class="s">Tue · v Otley B</span></div>
+                  <div class="tc"><span class="n">Leeds B</span><span class="s">Tue · v Roundhay A</span></div>
+                  <div class="tc"><span class="n">Leeds C</span><span class="s">Wed · v Pudsey C</span></div>
+                  <div class="tc"><span class="n">Leeds D</span><span class="s">Wed · v Garforth A</span></div>
+                </div>
+              </div>
+            </main>
+          </div></div>
+          <div class="idlebar">chess-opposition-scouting.vercel.app</div>
+        </div>
+        <p class="tag">Home &ndash; tap the field</p>
+      </div>
+
+      <div>
+        <div class="phone typing">
+          <div class="vv">
+            <div class="sheet">
+              <div class="status" style="height:40px"></div>
+              <div class="top">
+                <div class="sf on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">le<i class="caret"></i></span></div>
+                <span class="cancel">Cancel</span>
+              </div>
+              <div class="res">
+                <div class="gh">Leeds teams</div>
+                <div class="r sel"><div><span class="n"><b>Le</b>eds A</span><span class="m">Tue · v Otley B</span></div><span class="go">›</span></div>
+                <div class="r"><div><span class="n"><b>Le</b>eds B</span><span class="m">Tue · v Roundhay A</span></div><span class="go">›</span></div>
+                <div class="r"><div><span class="n"><b>Le</b>eds C</span><span class="m">Wed · v Pudsey C</span></div><span class="go">›</span></div>
+                <div class="r"><div><span class="n"><b>Le</b>eds D</span><span class="m">Wed · v Garforth A</span></div><span class="go">›</span></div>
+                <div class="gh">Division 3</div>
+                <div class="r"><div><span class="n">Bradford <b>Le</b>ft A</span><span class="m">Season finished</span></div><span class="go">›</span></div>
+                <div class="r"><div><span class="n">Otley <b>Le</b>vel B</span><span class="m">Mon · v Leeds E</span></div><span class="go">›</span></div>
+                <div class="count">8 teams match</div>
+              </div>
+            </div>
+          </div>
+          <div class="addr"><span>🔒 chess-opposition-scouting.vercel.app</span></div>
+          <div class="kb"><div class="keys" data-keys></div></div>
+        </div>
+        <p class="tag">Typing &ldquo;le&rdquo;</p>
+      </div>
+    </div>
+    <ul class="pros" style="max-width:680px"><li>Every match is reachable: the sheet is sized to the visible area (<code>visualViewport.height</code>) and scrolls inside it, so the keyboard and address field can't cover the end of the list. Only three or four rows fit while the keyboard is up, so typing a couple more letters narrows it fast</li><li>Rows are 56px tall with the next match on a second line, so they're easy to hit and fit on a narrow screen</li><li>Back and Escape close it; on desktop it can stay as the dropdown it is now</li></ul>
+  </div>
+
+  <!-- OPTION B -->
+  <div class="opt">
+    <h2><b>B</b>Results in the page</h2>
+    <p class="d">No popup at all. When you focus the field, the headline and team grid fold away, the field sticks under the nav, and the results are simply the page content below it. The smallest change to the code.</p>
+    <div class="phone typing">
+      <div class="vv"><div class="scr">
+        <div class="status"></div>
+        <div class="nav"><div class="logo"></div><div class="quit"></div></div>
+        <div class="pin"><div class="sf on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">le<i class="caret"></i></span></div></div>
+        <div>
+          <div class="gh" style="position:static">Leeds teams</div>
+          <div class="r sel"><div><span class="n"><b>Le</b>eds A</span><span class="m">Tue · v Otley B</span></div><span class="go">›</span></div>
+          <div class="r"><div><span class="n"><b>Le</b>eds B</span><span class="m">Tue · v Roundhay A</span></div><span class="go">›</span></div>
+          <div class="r"><div><span class="n"><b>Le</b>eds C</span><span class="m">Wed · v Pudsey C</span></div><span class="go">›</span></div>
+          <div class="r"><div><span class="n"><b>Le</b>eds D</span><span class="m">Wed · v Garforth A</span></div><span class="go">›</span></div>
+          <div class="gh" style="position:static">Division 3</div>
+          <div class="r"><div><span class="n">Bradford <b>Le</b>ft A</span><span class="m">Season finished</span></div><span class="go">›</span></div>
+          <div class="r"><div><span class="n">Otley <b>Le</b>vel B</span><span class="m">Mon · v Leeds E</span></div><span class="go">›</span></div>
+        </div>
+      </div></div>
+      <div class="addr"><span>🔒 chess-opposition-scouting.vercel.app</span></div>
+      <div class="kb"><div class="keys" data-keys></div></div>
+    </div>
+    <p class="tag">Typing &ldquo;le&rdquo;</p>
+    <ul class="pros"><li>Real page scrolling, so it can't be cut off</li><li>Keeps the nav and logo on screen</li><li>Less polished than A: the page content jumps when it folds away</li></ul>
+  </div>
+
+  <!-- OPTION C -->
+  <div class="opt">
+    <h2><b>C</b>Browse first, search second</h2>
+    <p class="d">Most people only need a handful of teams, so don't make them type. Divisions become chips you swipe across, and the teams in the chosen division are the list. Search stays as a smaller field that opens A or B.</p>
+    <div class="phone">
+      <div class="vv"><div class="scr">
+        <div class="status"></div>
+        <div class="nav"><div class="logo"></div><div class="quit"></div></div>
+        <main>
+          <h1 style="font-size:28px;margin-bottom:14px">Know who you'll face.</h1>
+          <div class="sf mini"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="q">Search all teams</span></div>
+          <div class="tabs"><div class="cap" style="margin-bottom:8px">Browse</div></div>
+          <div class="chips"><span class="chip on">Leeds</span><span class="chip">Division 1</span><span class="chip">Division 2</span><span class="chip">Division 3</span><span class="chip">Division 4</span></div>
+          <div style="margin:0 -18px">
+            <div class="r"><div><span class="n">Leeds A</span><span class="m">Tue · v Otley B</span></div><span class="go">›</span></div>
+            <div class="r"><div><span class="n">Leeds B</span><span class="m">Tue · v Roundhay A</span></div><span class="go">›</span></div>
+            <div class="r"><div><span class="n">Leeds C</span><span class="m">Wed · v Pudsey C</span></div><span class="go">›</span></div>
+            <div class="r"><div><span class="n">Leeds D</span><span class="m">Wed · v Garforth A</span></div><span class="go">›</span></div>
+          </div>
+        </main>
+      </div></div>
+      <div class="idlebar">chess-opposition-scouting.vercel.app</div>
+    </div>
+    <p class="tag">Home &ndash; no keyboard needed</p>
+    <ul class="pros"><li>Fewest taps for the usual case</li><li>The keyboard never opens unless you want it</li><li>Needs the division list in the data, and a bit more screen design</li></ul>
+  </div>
+
+</div>
+
+<script>
+  // the keyboard drawn on each typing phone
+  const rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+  document.querySelectorAll("[data-keys]").forEach((k) => {
+    rows.forEach((r, i) => {
+      const d = document.createElement("div");
+      if (i === 2) d.innerHTML = '<i class="w">⇧</i>' + [...r].map((c) => "<i>" + c + "</i>").join("") + '<i class="w">⌫</i>';
+      else d.innerHTML = [...r].map((c) => "<i>" + c + "</i>").join("");
+      k.append(d);
+    });
+    const b = document.createElement("div");
+    b.innerHTML = '<i class="w">123</i><i class="sp">space</i><i class="go">search</i>';
+    k.append(b);
+  });
+  document.querySelector('.opt .phone.typing .scr').scrollTop = 110;  // Safari scrolls the page up to keep the field in view
+</script>
+</body></html>

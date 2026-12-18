@@ -463,6 +463,23 @@ PAGE = r"""<!doctype html>
     .pl-stats { grid-template-columns:repeat(2, 1fr); }
     .pl-g { grid-template-columns:48px 1fr 32px; } .pl-g .bdc { display:none; }
   }
+  /* On a phone the team list is a full-screen sheet instead of a dropdown: the keyboard and Safari's address
+     field cover the bottom of the screen, so the sheet is sized to the part you can actually see (--vvh, --vvt,
+     set from visualViewport in fitSheet) and the results scroll inside it. */
+  .cancel { display:none; }
+  html.sheeting, body.sheeting { overflow:hidden; }
+  body.sheeting .combo { position:fixed; z-index:50; left:0; right:0; width:auto; top:var(--vvt, 0px); height:var(--vvh, 100dvh);
+    display:flex; flex-direction:column; background:var(--canvas); }
+  body.sheeting .sbar { display:flex; align-items:center; gap:10px; flex:none; padding:10px 12px 10px 14px; border-bottom:1px solid var(--hairline); }
+  body.sheeting .sf { flex:1; min-width:0; height:46px; padding:0 12px; box-shadow:none; border-radius:12px; }
+  body.sheeting .kbd { display:none; }
+  body.sheeting .cancel { display:block; flex:none; height:auto; padding:10px 2px; border:0; background:none; color:var(--coral-active); font:500 16px/1 var(--sans); }
+  body.sheeting ul.list { position:static; flex:1; min-height:0; margin:0; padding:0 0 64px; max-height:none; overflow-y:auto; overscroll-behavior:contain;
+    border:0; border-radius:0; box-shadow:none; background:var(--canvas); -webkit-overflow-scrolling:touch; }
+  body.sheeting ul.list li { display:block; min-height:56px; padding:9px 16px; border-radius:0; border-bottom:1px solid var(--surface-card); }
+  body.sheeting ul.list li .comp { display:block; margin-top:2px; white-space:normal; }
+  body.sheeting ul.list li.grp { position:sticky; top:0; z-index:1; min-height:0; padding:14px 16px 6px; border-bottom:0; background:var(--canvas); }
+  body.sheeting ul.list li.none { padding:20px 16px; }
   footer { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; max-width:912px; width:calc(100% - 48px); margin:0 auto 40px; padding-top:20px; border-top:1px solid var(--hairline); font-size:13px; color:var(--muted); }
   footer a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
   footer a:hover { color:var(--ink); }
@@ -495,12 +512,12 @@ PAGE = r"""<!doctype html>
         <svg class="board" width="168" height="56" viewBox="0 0 168 56" aria-hidden="true"><g fill="#efe9de"><rect x="0" y="0" width="28" height="28"/><rect x="56" y="0" width="28" height="28"/><rect x="112" y="0" width="28" height="28"/><rect x="28" y="28" width="28" height="28"/><rect x="84" y="28" width="28" height="28"/><rect x="140" y="28" width="28" height="28"/></g></svg>
         <h1>Know who you'll face.</h1>
         <div class="combo">
-          <div class="sf">
+          <div class="sbar"><div class="sf">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input id="team" role="combobox" aria-label="Search for a team" aria-expanded="false" aria-controls="list" aria-autocomplete="list"
                    autocomplete="off" spellcheck="false" placeholder="Loading teams&hellip;" disabled>
             <span class="kbd" aria-hidden="true">/</span>
-          </div>
+          </div><button type="button" class="cancel" id="cancel">Cancel</button></div>
           <ul id="list" class="list" role="listbox" hidden></ul>
         </div>
         <p class="status" id="status"></p>
@@ -682,11 +699,31 @@ function renderList() {
   $("team").setAttribute("aria-activedescendant", "opt-" + active);
   const cur = $("opt-" + active); if (cur) cur.scrollIntoView({ block: "nearest" });
 }
-function openList() { renderList(); $("list").hidden = false; $("team").setAttribute("aria-expanded", "true"); }
-function closeList() { $("list").hidden = true; $("team").setAttribute("aria-expanded", "false"); }
+/* On a phone the list is a full-screen sheet (see the CSS); everywhere else it is the dropdown. */
+const PHONE = matchMedia("(max-width:700px), (pointer:coarse) and (max-height:520px)");
+const sheeting = () => document.body.classList.contains("sheeting");
+function fitSheet() {  // the sheet is exactly the part of the screen not covered by the keyboard
+  const vv = window.visualViewport, r = document.documentElement.style;
+  r.setProperty("--vvh", (vv ? vv.height : innerHeight) + "px");
+  r.setProperty("--vvt", (vv ? vv.offsetTop : 0) + "px");
+}
+if (window.visualViewport) { visualViewport.addEventListener("resize", fitSheet); visualViewport.addEventListener("scroll", fitSheet); }
+function setSheet(on) {
+  document.documentElement.classList.toggle("sheeting", on); document.body.classList.toggle("sheeting", on);
+  if (on) { fitSheet(); window.scrollTo({ top: 0 }); }
+}
+function openList() {
+  if (PHONE.matches && !sheeting()) setSheet(true);
+  renderList(); $("list").hidden = false; $("team").setAttribute("aria-expanded", "true");
+  if (sheeting()) $("list").scrollTop = 0;
+}
+function closeList() { setSheet(false); $("list").hidden = true; $("team").setAttribute("aria-expanded", "false"); }
 
 $("team").addEventListener("focus", () => { if (all.length) openList(); });
-$("team").addEventListener("blur", closeList);
+$("team").addEventListener("blur", () => { if (!sheeting()) closeList(); });  // the sheet stays open when the keyboard goes away
+$("cancel").addEventListener("click", () => { $("team").value = ""; $("team").blur(); closeList(); });
+// dragging the results puts the keyboard away, so you can see all of them
+$("list").addEventListener("touchmove", () => { if (sheeting() && document.activeElement === $("team")) $("team").blur(); }, { passive: true });
 $("team").addEventListener("input", () => { active = 0; openList(); });
 $("team").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") { e.preventDefault(); if ($("list").hidden) openList(); else { active = Math.min(active + 1, shown.length - 1); renderList(); } }
@@ -697,6 +734,7 @@ $("team").addEventListener("keydown", (e) => {
 
 async function choose(t) {
   chosen = t; closeList(); lu = null;
+  if (document.activeElement === $("team")) $("team").blur();  // so the keyboard goes away on a phone
   $("team").value = t.team;
   resetReport(); $("timetable").style.display = "none";
   $("timetable").dataset.ready = ""; $("lineups").dataset.ready = "";
@@ -704,16 +742,16 @@ async function choose(t) {
   showView("team");
   await loadTimetable(t);
 }
-function backToSearch() {
+function backToSearch(focus = true) {
   chosen = null; lu = null;
   resetReport();
   $("timetable").style.display = "none"; $("timetable").dataset.ready = ""; $("lineups").dataset.ready = "";
   $("team").value = "";
   showView("search"); status("");
-  $("team").focus();
+  if (focus && !PHONE.matches) $("team").focus();  // focusing opens the team list, so Home leaves it closed
 }
-$("back-search").onclick = backToSearch;
-$("home-link").onclick = () => { if (view !== "search") backToSearch(); };
+$("back-search").onclick = () => backToSearch();
+$("home-link").onclick = () => { if (view !== "search") backToSearch(false); };
 $("sub-back").onclick = () => {  // does what the current screen's own back button does
   const id = { timetable: "back-search", lineups: "lu-back", player: "pl-back", report: "report-back" }[view];
   if (id) $(id).click();
